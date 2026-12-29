@@ -678,7 +678,14 @@ import Testing
         let brought = Self.draft("card-1", revision: 1, answers: [Self.south, pilot], broughtOver: ["harbour"])
         home.drafts.heard(try #require(PhoneCardDraft(brought.json)))
         #expect(home.drafts.broughtOver["card-1"] == ["harbour"])
+        var filled: [PhoneJSON] = []
+        let detach = home.drafts.attach("card-1") { filled.append($0); return true }
+        defer { detach() }
         home.drafts.clearBroughtOver("card-1")
+        // The body hears that this is the captain's Clear, which applies even with the caret in that question.
+        #expect(filled == [.array([.object([
+            "name": .string("harbour"), "values": .array([]), "changed": .bool(false), "skipped": .bool(true), "cleared": .bool(true),
+        ])])])
         #expect(home.drafts.broughtOver["card-1"] == nil)
         let none = PhoneJSON.object(["name": .string("harbour"), "values": .array([]), "changed": .bool(false)])
         // A draft's questions reach the body by name, in no set order.

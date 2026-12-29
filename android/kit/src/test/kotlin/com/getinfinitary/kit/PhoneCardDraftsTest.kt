@@ -467,7 +467,17 @@ class PhoneCardDraftsTest {
         home.drafts.welcome(listOf(kept.draft))
         home.settle()
         assertEquals(listOf("harbour"), home.drafts.broughtOver.value[CARD])
+        val filled = mutableListOf<JsonElement>()
+        val detach = home.drafts.attach(CARD) { filled.add(it) }
         home.drafts.clearBroughtOver(CARD)
+        // The body hears that this is the captain's Clear, which applies even with the caret in that question.
+        assertEquals(
+            listOf(json(listOf(mapOf(
+                "name" to "harbour", "values" to emptyList<String>(), "changed" to false, "skipped" to true, "cleared" to true,
+            )))),
+            filled,
+        )
+        detach()
         assertNull(home.drafts.broughtOver.value[CARD])
         val none = json(mapOf("name" to "harbour", "values" to emptyList<String>(), "changed" to false))
         assertEquals(setOf(none, pilot), home.drafts.answers.value[CARD].list.toSet())

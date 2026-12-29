@@ -532,7 +532,7 @@ class PhoneCardDrafts(
         val cleared = names.map { name ->
             JsonObject(mapOf("name" to JsonPrimitive(name), "values" to JsonArray(emptyList()), "changed" to JsonPrimitive(false)))
         }
-        val skips = JsonArray(cleared.map { JsonObject(it + ("skipped" to JsonPrimitive(true))) })
+        val skips = JsonArray(cleared.map { JsonObject(it + mapOf("skipped" to JsonPrimitive(true), "cleared" to JsonPrimitive(true))) })
         val before = local(cardId)
         _broughtOver.value -= cardId
         for (fill in bodies[cardId]?.values.orEmpty().toList()) fill(skips)

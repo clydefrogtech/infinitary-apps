@@ -10,6 +10,7 @@ import {
 import type { FrameAnnotationTarget } from "@shared/plugins/bridge";
 import {
   ACTION_VALUE_MAX_BYTES,
+  type FilledAnswer,
   FRAME_BRIDGE_VERSION,
   FRAME_MAX_IN_FLIGHT,
   type FrameAnswers,
@@ -1125,7 +1126,7 @@ export class FrameController {
    * body on screen. False for a mount that watches no form, a read-only
    * body, or a document not yet born, which takes the draft at its birth.
    */
-  fill(answers: CardAnswer[]): boolean {
+  fill(answers: FilledAnswer[]): boolean {
     if (this.disposed || !this.ready || !this.spec.form || this.spec.form.readOnly) return false;
     this.port.post({ fm: V, type: "fill", answers });
     return true;

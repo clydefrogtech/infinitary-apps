@@ -1,4 +1,4 @@
-import type { CardAnswer } from "@shared/cards";
+import type { FilledAnswer } from "@shared/plugins/bridge";
 import { useEffect } from "react";
 import type { FrameController } from "../plugins/frames/frameController";
 
@@ -11,10 +11,10 @@ import type { FrameController } from "../plugins/frames/frameController";
 const shown = new Map<string, Set<React.RefObject<FrameController | null>>>();
 
 /**
- * Applies another window's answers to every body showing the card: true when
+ * Applies another window's answers, or this one's Clear, to every body showing the card: true when
  * a body on screen took them, whose next reading then carries them.
  */
-export function fillShownBodies(cardId: string, answers: CardAnswer[]): boolean {
+export function fillShownBodies(cardId: string, answers: FilledAnswer[]): boolean {
   let took = false;
   for (const controller of shown.get(cardId) ?? [])
     if (controller.current?.fill(answers)) took = true;

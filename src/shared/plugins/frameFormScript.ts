@@ -504,7 +504,8 @@ ${FRAME_QUESTION_SCRIPT}
       }
       if (!group || group.staged) return;
       if (live) delete form.waiting[answer.name];
-      if (live && typingIn(group)) {
+      // A clear is the captain's own press on this screen, so it takes even the question they were typing in.
+      if (live && !answer.cleared && typingIn(group)) {
         form.waiting[answer.name] = { answer: answer, over: JSON.stringify(answerOf(group)) };
         return;
       }
@@ -520,6 +521,11 @@ ${FRAME_QUESTION_SCRIPT}
         group.controls.forEach(function (control) {
           asWritten(control);
           touched.push(control);
+        });
+        // A field that hides keeps its words for its row's next pick; brought over, they go with the pick.
+        if (answer.cleared) writeInRows(group).forEach(function (row) {
+          var emptied = form.fields.get(row);
+          if (emptied) emptied.value = "";
         });
         return;
       }

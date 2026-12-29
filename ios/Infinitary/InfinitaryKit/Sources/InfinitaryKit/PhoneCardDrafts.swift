@@ -114,7 +114,7 @@ import Observation
         guard let names = broughtOver[cardID] else { return }
         let empty: [String: PhoneJSON] = ["values": .array([]), "changed": .bool(false)]
         let cleared = names.map { name in PhoneJSON.object(empty.merging(["name": .string(name)]) { $1 }) }
-        let skips = names.map { name in PhoneJSON.object(empty.merging(["name": .string(name), "skipped": .bool(true)]) { $1 }) }
+        let skips = names.map { name in PhoneJSON.object(empty.merging(["name": .string(name), "skipped": .bool(true), "cleared": .bool(true)]) { $1 }) }
         let before = local(cardID)
         broughtOver[cardID] = nil
         for fill in (bodies[cardID] ?? [:]).values { _ = fill(.array(skips)) }
