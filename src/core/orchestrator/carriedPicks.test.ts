@@ -190,6 +190,37 @@ describe("a question its crewmate asks again after withdrawing the card", () => 
     expect(draft.answers).toEqual([{ name: "boat", values: [], changed: false }, FRIDAY]);
   });
 
+  it("starts empty when it opens again under its own id while another ended card asked the same", async () => {
+    const h = await survey();
+    const first = await h.ask("first", radio("day", DAYS));
+    const second = await h.ask("second", radio("day", DAYS));
+    h.enter(first.id, [FRIDAY]);
+    h.enter(second.id, [{ ...FRIDAY, values: ["monday"], labels: ["Monday"] }]);
+    await h.withdraw(first.id);
+    await h.withdraw(second.id);
+    await h.ask("first", radio("day", DAYS));
+    const draft = h.cardDrafts.of(first.id);
+    expect({ answers: draft.answers, broughtOver: draft.broughtOver }).toEqual({ answers: [] });
+    expect(h.cardDrafts.of(second.id).unsentPicks).toBe(1);
+  });
+
+  it("goes back to no pick when its author asks another question there before the captain has seen it", async () => {
+    const h = await survey();
+    const first = await h.ask("first", radio("day", DAYS));
+    h.enter(first.id, [FRIDAY]);
+    await h.withdraw(first.id);
+    await h.onCard(card("second", radio("day", DAYS)));
+    await endTurn(h.crewmate, h.taskId, "I asked again.");
+    const second = h.supervisor.cards.snapshot().find((one) => one.taskId === h.taskId);
+    expect(h.cardDrafts.of(second?.id as string).broughtOver).toEqual(["day"]);
+    await h.begin();
+    await h.onCard(card("second", radio("day", [...DAYS, ["sunday", "Sunday"]])));
+    await endTurn(h.crewmate, h.taskId, "I added a day.");
+    const draft = h.cardDrafts.of(second?.id as string);
+    expect(draft.broughtOver).toBeUndefined();
+    expect(draft.answers).toEqual([{ name: "day", values: [], changed: false }]);
+  });
+
   it("reads to its author exactly as a card nobody had picked on", async () => {
     const told = async (picked: boolean) => {
       const h = await survey();
@@ -238,4 +269,28 @@ describe("a question the first mate asks again about a task", () => {
     });
     expect(h.cardDrafts.of(crews.id).unsentPicks).toBe(1);
   });
+
+  it.each([
+    { seen: false, kept: { answers: [{ name: "day", values: [], changed: false }] } },
+    { seen: true, kept: { answers: [FRIDAY], broughtOver: ["day"] } },
+  ])(
+    "keeps the pick through a rewrite of its question only once seen (seen: $seen)",
+    async ({ seen, kept }) => {
+      const h = await survey();
+      const { supervisor } = h;
+      const raise = (id: string, days: readonly (readonly [string, string])[]) =>
+        supervisor.addFirstmateCard({ ...card(id, radio("day", days)), taskId: h.taskId });
+      const see = (id: string) =>
+        supervisor.cards.seen(id, supervisor.cards.get(id)?.offerId as string);
+      const own = raise("own", DAYS);
+      see(own);
+      h.enter(own, [FRIDAY]);
+      supervisor.closeCard(own, { kind: "firstmate" }, REASON);
+      const again = raise("again", DAYS);
+      if (seen) see(again);
+      raise("again", [...DAYS, ["sunday", "Sunday"]]);
+      const { answers, broughtOver } = h.cardDrafts.of(again);
+      expect({ answers, broughtOver }).toEqual({ broughtOver: undefined, ...kept });
+    },
+  );
 });

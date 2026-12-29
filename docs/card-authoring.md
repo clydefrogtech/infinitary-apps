@@ -1709,6 +1709,10 @@ while an ended card of the same author on the same task still holds them unsent 
 - A crewmate's card takes them as it first arrives on the stage (`CardRelease.release`), so a card asked again before its author withdraws the old one in the same turn has them too.
   The first mate's card takes them as it goes up (`CardEmits`).
   A card the captain has already seen takes nothing.
+- A crewmate's card opened again under an ended card's own id ends that card as it is written,
+  so when the ended card holds a matching pick the choice is made then and not again on arrival (`CarriedPicks.open`, a `carry-decided` row until the card arrives).
+  With another ended card that matches too, it brings nothing.
+- A rewrite before the captain has seen the card drops each pick whose question it changed; a card they have seen keeps its picks, as on any revision.
 - The picks are written as the new card's draft through `CardDrafts.giveBack`,
   so every window and phone shows them as it shows any unsent pick, and a press sends them as usual.
   A `brought:<name>` row beside each marks it as brought over until the captain changes that question,
@@ -1718,11 +1722,15 @@ while an ended card of the same author on the same task still holds them unsent 
   The foot then says how many picks were brought over from the card that ended, with Clear (`src/renderer/src/cards/BroughtOver.tsx`),
   also ⌥⌘Z (`cards.clear-brought-over`).
   Clear is an ordinary change of the draft: each marked question goes back to how its author wrote it, with its Default where it has one.
+  It takes effect at once, even in a question whose Something else field holds the caret, where another window's change would wait.
   Nothing goes back to the ended card.
 - No agent can tell that anything was brought over, by the same rule as "What you left on a card that ended":
   the rows stay in `card_drafts`, and the card, the tool's answer and the author's context read the same with and without them.
-- `endedDraft.bounded.test.ts` puts up every new card in its bound at the end of each order of events,
-  and checks that no value reaches a question whose name or options differ and that nothing an agent reads changes.
+- `endedDraft.bounded.test.ts` checks two things apart, and in both that nothing an agent reads holds a pick.
+  It puts every new card in its bound against every pair of up to two ended cards,
+  under a new id and under the first ended card's own, and rewrites those that one ended card gave a pick:
+  no value reaches a question whose name or options differ.
+  It also runs every order of up to five steps on one question that never changes: the pick counts as unsent on one card at most.
 
 ### A question its task's close took down
 

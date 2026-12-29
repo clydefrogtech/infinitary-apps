@@ -24,9 +24,11 @@
  *
  * Bounded over the same writers with `CarriedPicks`: every pair of up to two
  * ended cards over eight ways to ask and four entries, against each of the
- * eight on the new card, by either author on either of two tasks; and every
- * order of up to five of a pick, the other pick, a withdrawal, asking again,
- * clearing, a restart and a Close.
+ * eight on the new card, by either author on either of two tasks, and under
+ * the first ended card's own id; each new card one ended card was read for,
+ * rewritten to each of the eight before the captain saw it; and every order
+ * of up to five of a pick, the other pick, a withdrawal, asking again,
+ * clearing, a restart and a Close, on one question that stays as it was.
  */
 import { broughtOverCleared } from "@shared/cardDrafts";
 import type { Card } from "@shared/cards";
@@ -281,6 +283,12 @@ const canHold = (ask: Ask, { values, written }: Left["entry"] & { written?: stri
   written
     ? ask.writeIn === true
     : values.length > 0 && (values.length === 1 || ask.as === "checkbox");
+/** An answer without its labels, which no rule here reads. */
+const plain = ({ name, values, written }: Pick<FrameAnswer, "name" | "values" | "written">) => ({
+  name,
+  values,
+  written,
+});
 const sameAsk = (a: Ask, b: Ask) =>
   a.name === b.name &&
   new Set([...a.options, ...b.options]).size === a.options.length &&
@@ -297,7 +305,7 @@ function carrying(db: ReturnType<typeof openInMemoryDatabase>, open: readonly Ca
     { tasks: { together: (write) => write() }, endedDrafts: drafts },
   );
   ended.restore();
-  const carried = new CarriedPicks(ended, drafts);
+  const carried = new CarriedPicks(ended, drafts, () => false);
   const gone = (id: string) => {
     shown.splice(
       shown.findIndex((one) => one.id === id),
@@ -308,12 +316,22 @@ function carrying(db: ReturnType<typeof openInMemoryDatabase>, open: readonly Ca
     store,
     drafts,
     ended,
-    /** A new card as its owner puts one up: its row, then what it is given. */
+    /** A new card as its owners put one up: the first mate's at once, a crewmate's off the stage and then on it. */
     raise(up: Card) {
       const found = carried.find(up);
-      store.upsert(up);
-      carried.give(up, found);
+      db.transaction(() => {
+        store.upsert(up);
+        if (up.author === "firstmate") carried.give(up, found);
+        else carried.open(up, found);
+      })();
+      ended.close(up.id);
       shown.push(up);
+      if (up.author === "crewmate" && !carried.arrive(up)) carried.give(up, carried.find(up));
+    },
+    /** A card on the stage rewritten by its author, unseen as every card here is. */
+    rewrite(up: Card) {
+      store.upsert(up);
+      carried.revised(up);
     },
     withdraw(id: string) {
       const left = ended.leaving(id);
@@ -350,6 +368,8 @@ describe("a new card that asks what an ended one asked", () => {
     ] as const;
     let cases = 0;
     let brought = 0;
+    let rewrites = 0;
+    let dropped = 0;
     // Two ended cards of another author or task differ from one in nothing this check reads.
     for (const { author, taskId } of others)
       for (const pair of author === "crewmate" && taskId === "survey"
@@ -370,9 +390,12 @@ describe("a new card that asks what an ended one asked", () => {
           app.withdraw(id);
           return { id, ask, entry };
         });
-        for (const ask of ASKS) {
-          const label = `${author} on ${taskId}: ${JSON.stringify([ask, pair])}`;
-          const id = `new-${cases}`;
+        const fresh = `new-${cases}`;
+        const [first] = ended;
+        const ids = first && author === "crewmate" ? [fresh, first.id] : [fresh];
+        for (const [id, ask] of ids.flatMap((one) => ASKS.map((ask) => [one, ask] as const))) {
+          const label = `${author} on ${taskId} as ${id}: ${JSON.stringify([ask, pair])}`;
+          const own = app.ended.get(id);
           const up = { ...card(id, false), author, taskId, body: bodyOf(ask) };
           db.exec("SAVEPOINT asked");
           app.raise(up);
@@ -382,36 +405,45 @@ describe("a new card that asks what an ended one asked", () => {
               : [];
           const from = matching.length === 1 ? matching[0] : undefined;
           const read = app.drafts.of(id);
-          expect(
-            read.answers.map(({ name, values, written }) => ({ name, values, written })),
-            label,
-          ).toEqual(
-            from
-              ? [
-                  {
-                    name: ask.name,
-                    values: from.entry.values,
-                    written: "written" in from.entry ? from.entry.written : undefined,
-                  },
-                ]
-              : [],
+          expect(read.answers.map(plain), label).toEqual(
+            from ? [plain({ name: ask.name, ...from.entry })] : [],
           );
           expect(read.broughtOver, label).toEqual(from ? [ask.name] : undefined);
-          for (const one of ended)
+          const still = ended.filter((one) => one.id !== id);
+          for (const one of still)
             expect(app.drafts.of(one.id).unsentPicks, label).toBe(one === from ? 0 : 1);
           expect(
-            JSON.stringify(ended.map((one) => app.ended.told.get(one.id))),
+            JSON.stringify(still.map((one) => app.ended.told.get(one.id))),
             label,
           ).not.toContain(MARK);
           brought += from ? 1 : 0;
           cases += 1;
+          if (from && ended.length === 1)
+            for (const now of ASKS) {
+              db.exec("SAVEPOINT rewritten");
+              app.rewrite({ ...up, body: bodyOf(now) });
+              const holds = sameAsk(ask, now) && canHold(now, from.entry);
+              const after = app.drafts.of(id);
+              const rewritten = `${label}, rewritten as ${JSON.stringify(now)}`;
+              expect(after.broughtOver, rewritten).toEqual(holds ? [ask.name] : undefined);
+              expect(after.answers.map(plain), rewritten).toEqual([
+                plain({ name: ask.name, ...(holds ? from.entry : { values: [] }) }),
+              ]);
+              rewrites += 1;
+              dropped += holds ? 0 : 1;
+              db.exec("ROLLBACK TO rewritten; RELEASE rewritten");
+            }
           app.gone(id);
           db.exec("ROLLBACK TO asked; RELEASE asked");
+          if (own) app.ended.hold(id, own);
         }
         for (const one of ended) app.ended.closedByCaptain(one.id);
       }
-    expect(cases).toBe(8 * (1 + 32 + 32 ** 2) + 2 * 8 * (1 + 32));
+    // Fresh ids for one author and task, the first ended card's own id, then the other author or task.
+    expect(cases).toBe(8 * (1 + 32 + 32 ** 2) + 8 * (32 + 32 ** 2) + 8 * (1 + 32) + 8 * (1 + 64));
     expect(brought).toBeGreaterThan(0);
+    expect(rewrites).toBeGreaterThan(dropped);
+    expect(dropped).toBeGreaterThan(0);
     expectOnlyDraftsHoldIt(db);
   });
 

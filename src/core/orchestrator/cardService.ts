@@ -183,7 +183,12 @@ export class CardService {
       placed: (card) => this.placed(card),
       scheduleBroadcast: () => this.scheduleBroadcast(),
     });
-    const carried = new CarriedPicks({ values: () => this.ended.values() }, host.endedDrafts);
+    const carried = new CarriedPicks(
+      { values: () => this.ended.values() },
+      host.endedDrafts,
+      ({ id, lifecycleId }) =>
+        lifecycleId !== undefined && host.cardStore.lastSeenOffer(id, lifecycleId) !== undefined,
+    );
     this.releases = new CardRelease(host, this.cards, this.stage, this.evidence, carried, {
       thread: (id) => this.thread(id),
       scheduleBroadcast: () => this.scheduleBroadcast(),

@@ -59,6 +59,8 @@ const APP = "app:";
 const BROUGHT = "brought:";
 /** Beside an ended card's answer: this value went to a new card, so it is no longer left here. */
 const MOVED = "moved:";
+/** On a card not yet on the stage: what it starts with is decided (`CarriedPicks.open`), across a restart too. */
+const DECIDED = "carry-decided";
 
 function draftOf(cardId: string, lifecycle: string | null, rows: readonly Row[]): CardDraft {
   const draft: CardDraft = { ...emptyDraft(cardId), ...(lifecycle ? { lifecycle } : {}) };
@@ -138,7 +140,10 @@ export type EndedDrafts = Pick<CardDrafts, "leaving" | "stay" | "ended" | "stood
   CarriedDrafts;
 
 /** How a new card takes the picks left on an ended one that asked the same (`CarriedPicks`). */
-export type CarriedDrafts = Pick<CardDrafts, "unsentPicks" | "giveBack" | "keepBrought">;
+export type CarriedDrafts = Pick<
+  CardDrafts,
+  "unsentPicks" | "giveBack" | "keepBrought" | "decide" | "wasDecided"
+>;
 
 function partsOf(change: Partial<CardDraftChange>): Map<string, string> {
   const parts = new Map<string, string>();
@@ -376,11 +381,7 @@ export class CardDrafts {
         !brought,
       );
       if (!("draft" in changed)) return changed;
-      const forget = this.db.prepare<[string, string]>(
-        // i18n-exempt: SQL, never shown
-        "DELETE FROM card_drafts WHERE card_id = ? AND part = ?",
-      );
-      for (const answer of kept.answers) forget.run(cardId, APP + answer.name);
+      for (const answer of kept.answers) this.remove(cardId, APP + answer.name);
       if (!brought) return changed;
       const { revision } = changed.draft;
       for (const { answer, options } of brought.picks) {
@@ -400,33 +401,42 @@ export class CardDrafts {
   }
 
   /**
-   * A card given picks before the stage showed it (`CarriedPicks`) reaches
-   * the stage, perhaps rewritten since: a pick whose question no longer
-   * reads as it did (`holds`) goes back to no pick, as the app's own, so
-   * Recommend defaults may still pick there. Whether the card holds any
-   * pick brought over.
+   * A card given picks (`CarriedPicks`) was rewritten before the captain saw
+   * it: a pick its question can no longer hold as it was (`holds`) goes back
+   * to no pick, as the app's own, so Recommend defaults may still pick there.
    */
   keepBrought(
     cardId: string,
     lifecycle: string | undefined,
-    holds: (name: string, options: readonly string[]) => boolean,
-  ): boolean {
+    holds: (pick: BroughtPick) => boolean,
+  ): void {
     const rows = this.rows(cardId);
-    const brought = rows.filter((row) => row.part.startsWith(BROUGHT));
-    const gone = brought.flatMap((row): FrameAnswer[] => {
+    const gone = rows.flatMap((row): FrameAnswer[] => {
+      if (!row.part.startsWith(BROUGHT)) return [];
       const name = row.part.slice(BROUGHT.length);
-      return holds(name, JSON.parse(row.value_json)) ? [] : [noPick(name)];
+      const held = rows.find((one) => one.part === ANSWER + name);
+      const answer = held ? (JSON.parse(held.value_json) as FrameAnswer) : noPick(name);
+      return holds({ answer, options: JSON.parse(row.value_json) }) ? [] : [noPick(name)];
     });
-    if (gone.length > 0)
-      this.db.transaction(() => {
-        const since = rows.reduce((most, row) => Math.max(most, row.revision), 0);
-        const change = { since, ...(lifecycle ? { lifecycle } : {}), answers: gone };
-        const changed = this.write(cardId, change, true);
-        if (!("draft" in changed)) return;
-        for (const none of gone)
-          this.put(cardId, APP + none.name, JSON.stringify(none), changed.draft.revision);
-      })();
-    return brought.length > gone.length;
+    if (gone.length === 0) return;
+    this.db.transaction(() => {
+      const since = rows.reduce((most, row) => Math.max(most, row.revision), 0);
+      const change = { since, ...(lifecycle ? { lifecycle } : {}), answers: gone };
+      const changed = this.write(cardId, change, true);
+      if (!("draft" in changed)) return;
+      for (const none of gone)
+        this.put(cardId, APP + none.name, JSON.stringify(none), changed.draft.revision);
+    })();
+  }
+
+  /** What a card not yet on the stage starts with is decided, whether or not it was given a pick. */
+  decide(cardId: string): void {
+    this.put(cardId, DECIDED, "true", 0);
+  }
+
+  /** Whether `decide` was called for this opening, which its first arrival on the stage uses up. */
+  wasDecided(cardId: string): boolean {
+    return this.remove(cardId, DECIDED);
   }
 
   /**
@@ -538,12 +548,7 @@ export class CardDrafts {
     const now = JSON.parse(after) as FrameAnswer;
     // A skip carries the card's own Default, which may be the value the pick had.
     if (!now.skipped && sameAnswer(JSON.parse(before) as FrameAnswer, now)) return;
-    this.db
-      .prepare<[string, string]>(
-        // i18n-exempt: SQL, never shown
-        "DELETE FROM card_drafts WHERE card_id = ? AND part = ?",
-      )
-      .run(cardId, BROUGHT + now.name);
+    this.remove(cardId, BROUGHT + now.name);
   }
 
   /**
@@ -599,6 +604,16 @@ export class CardDrafts {
          ON CONFLICT(card_id, part) DO UPDATE SET value_json = excluded.value_json, revision = excluded.revision`,
       )
       .run(cardId, part, value, revision);
+  }
+
+  private remove(cardId: string, part: string): boolean {
+    const removed = this.db
+      .prepare<[string, string]>(
+        // i18n-exempt: SQL, never shown
+        "DELETE FROM card_drafts WHERE card_id = ? AND part = ?",
+      )
+      .run(cardId, part);
+    return removed.changes > 0;
   }
 
   private rows(cardId: string): Row[] {
