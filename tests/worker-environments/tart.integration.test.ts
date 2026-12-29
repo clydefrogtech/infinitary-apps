@@ -54,6 +54,7 @@ case $verb in
     ;;
   exec)
     [ "$(cat "$machines/$1/state")" = running ] || { echo "VM is not running" >&2; exit 1; }
+    [ ! -e "$FAKE_TART/booting" ] || { echo "the agent does not answer" >&2; exit 1; }
     shift
     exec "$@"
     ;;
@@ -156,9 +157,12 @@ describe.skipIf(process.platform === "win32")("the Tart driver", () => {
       if (running()) throw new Error("this driver has ended");
       return process.env;
     });
+    // Else the guest can answer before the driver's next look, which then ends too late.
+    writeFileSync(join(root, "booting"), "");
     const cut = new ContainerDriver(ends, new FileLedger(records));
     await expect(cut.create("one", spec("mine"))).rejects.toThrow("this driver has ended");
     expect(running()).toBe(true);
+    rmSync(join(root, "booting"));
     expect(await driver.create("one", spec("mine"))).toMatchObject({ state: "ready" });
     // The computer restarts.
     for (const one of machines()) writeFileSync(join(root, "machines", one, "state"), "stopped\n");
