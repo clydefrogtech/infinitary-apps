@@ -284,10 +284,10 @@ const canHold = (ask: Ask, { values, written }: Left["entry"] & { written?: stri
     ? ask.writeIn === true
     : values.length > 0 && (values.length === 1 || ask.as === "checkbox");
 /** An answer without its labels, which no rule here reads. */
-const plain = ({ name, values, written }: Pick<FrameAnswer, "name" | "values" | "written">) => ({
-  name,
-  values,
-  written,
+const plain = (answer: { name: string; values: readonly string[]; written?: string }) => ({
+  name: answer.name,
+  values: answer.values,
+  written: answer.written,
 });
 const sameAsk = (a: Ask, b: Ask) =>
   a.name === b.name &&
