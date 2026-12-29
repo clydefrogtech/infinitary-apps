@@ -398,8 +398,10 @@ describe("a new card that asks what an ended one asked", () => {
           const label = `${author} on ${taskId} as ${id}: ${JSON.stringify([ask, pair])}`;
           const own = app.ended.get(id);
           const up = { ...card(id, false), author, taskId, body: bodyOf(ask) };
+          const asked = JSON.stringify(up);
           db.exec("SAVEPOINT asked");
           app.raise(up);
+          expect(JSON.stringify(up), label).toBe(asked);
           const matching =
             author === "crewmate" && taskId === "survey"
               ? ended.filter((one) => sameAsk(one.ask, ask) && canHold(ask, one.entry))
