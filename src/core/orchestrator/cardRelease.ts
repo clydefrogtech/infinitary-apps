@@ -277,7 +277,7 @@ export class CardRelease {
     // (docs/fleet.md, "Decision cards").
     if (!returned && reason !== "restart" && this.host.chooseAutomatically?.(shown)) return true;
     // Read as late as this, so an author that asks again and then withdraws the old card in one turn counts too.
-    if (first && !decided) this.carried.give(shown, this.carried.find(shown));
+    if (first && decided) this.carried.give(shown, this.carried.find(shown));
     return true;
   }
 

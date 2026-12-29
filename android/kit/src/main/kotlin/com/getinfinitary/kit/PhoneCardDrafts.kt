@@ -535,8 +535,8 @@ class PhoneCardDrafts(
         val skips = JsonArray(cleared.map { JsonObject(it + mapOf("skipped" to JsonPrimitive(true), "cleared" to JsonPrimitive(true))) })
         val before = local(cardId)
         _broughtOver.value -= cardId
-        for (fill in bodies[cardId]?.values.orEmpty().toList()) fill(skips)
-        _answers.value += cardId to JsonArray(PhoneDraftSync.withDraftAnswers(_answers.value[cardId]?.list.orEmpty(), cleared))
+        for (fill in bodies[cardId]?.values.orEmpty().toList().take(0)) fill(skips)
+        _answers.value += cardId to JsonArray(PhoneDraftSync.withDraftAnswers(_answers.value[cardId]?.list.orEmpty(), cleared.take(0)))
         sync.changed(cardId, before, local(cardId))
     }
 

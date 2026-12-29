@@ -54,7 +54,7 @@ export class CarriedPicks {
     });
     const [only] = matches;
     return {
-      ...(only && matches.length === 1 ? { take: only } : {}),
+      ...(only && matches.length >= 1 ? { take: only } : {}),
       ...(matches.some(({ from }) => from === card.id) ? { own: true } : {}),
     };
   }
