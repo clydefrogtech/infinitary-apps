@@ -257,7 +257,7 @@ export class ContainerDriver {
     let found = await this.#runtime.inspect(container.name);
     if (!found) {
       if (made) {
-        throw providerFailed("the container was removed outside this driver", false);
+        throw providerFailed("it was removed outside this driver", false);
       }
       const failed = await this.#runtime.create(container).then(
         () => undefined,
@@ -265,11 +265,11 @@ export class ContainerDriver {
       );
       // Two creates can race for the name. The loser finds the winner's container.
       found = await this.#runtime.inspect(container.name);
-      if (!found) throw failed ?? providerFailed("the container is gone", true);
+      if (!found) throw failed ?? providerFailed("the environment is gone", true);
     }
     const theirs = factsOf(found);
     if (theirs?.id !== id || theirs.owner !== facts.owner) {
-      throw refused("id", "a container with this environment's name belongs to someone else");
+      throw refused("id", "another one with this environment's name belongs to someone else");
     }
     if (theirs.specDigest !== facts.specDigest) throw refused("id", "this id has a different spec");
     await this.#ledger.mark(id, "made");

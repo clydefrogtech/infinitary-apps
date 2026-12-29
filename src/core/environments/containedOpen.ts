@@ -97,7 +97,7 @@ function aroundFiles(tool: BoundTool, files: TaskFiles): BoundTool {
       );
       if (missed === undefined) return output;
       // i18n-exempt: said to the crewmate with its command's answer, never shown to a person
-      const words = `Not every file crossed between this task's container and the computer (${missed}), so this command may have read or written an older one.`;
+      const words = `Not every file crossed between this task's container or virtual machine and the computer (${missed}), so this command may have read or written an older one.`;
       return { ...output, text: `${output.text}\n\n${words}` };
     },
   };

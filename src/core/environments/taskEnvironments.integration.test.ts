@@ -229,7 +229,7 @@ describe.skipIf(process.platform === "win32")("a task's container", () => {
   it("gives a command no shell on this computer while its container is not open", async () => {
     const one = task("t1");
     const here = environments({ runsInside: (taskId) => taskId === "t1" });
-    const notHere = "This task's container is gone";
+    const notHere = "This task's container or virtual machine is gone";
     expect(() => here.enterOf("t1")).toThrow(notHere);
     const { enter } = await here.open(one);
     expect(here.enterOf("t1")).toBe(enter);
