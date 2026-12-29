@@ -268,9 +268,7 @@ test("a note's sixteen files fold to three rows and a counting row; Show all, Sh
   bridge.push("inf:cards", [{ ...revised, files: every, body: `<p>${PARAGRAPH}</p>`.repeat(8) }]);
   await expect.poll(() => names().length).toBe(every.length);
   const overflowing = shown("[data-card-files-count-line]") as HTMLElement;
-  await expect
-    .poll(() => names().filter((each) => each.tabIndex === -1).length)
-    .toBeGreaterThan(0);
+  await expect.poll(() => names().filter((each) => each.tabIndex === -1).length).toBeGreaterThan(0);
   const roomNow = overflowing.getBoundingClientRect();
   for (const each of names()) {
     const at = each.getBoundingClientRect();
