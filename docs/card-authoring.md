@@ -418,8 +418,8 @@ The home reads its own copy from the file's id alone, never from the recorded pa
 The row reads "saved in Downloads as" the name it took, and the same focused button becomes Open.
 A failed Save shows why in the words of the refusal without the window's transport wrapping (`readableRequest`,
 `src/preload/readableRequest.ts`),
-and on a named row the refused file's button carries the same words as its note,
-so a clipped line never hides them.
+on a named row the words stand in the count's place, as `saved in Downloads` does after a save, with the names after them,
+and the refused file's button carries the same words as its note.
 A named row's Save that its line clips is out of Tab order, with Show all the next stop; its title lists every file's name.
 The window's host records destinations on this computer and remembers them across restarts; Open passes only the card and file IDs (`inf:cards:open-saved-file`).
 Open uses the system's opener on the recorded path, not the kept copy, so edits open too.

@@ -287,6 +287,9 @@ test("a note's sixteen files fold to three rows and a counting row; Show all, Sh
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => refused.getAttribute("data-card-file-state")).toBe("refused");
   expect(refused.getAttribute("aria-description")).toBe(refusal);
-  expect(overflowing.textContent).toContain(refusal);
+  // The reason stands in the count's place, before the names, so a row whose names fill the line cannot clip it.
+  const shownLine = overflowing.textContent ?? "";
+  expect(shownLine.indexOf(refusal)).toBeGreaterThanOrEqual(0);
+  expect(shownLine.indexOf(refusal)).toBeLessThan(shownLine.indexOf(names()[0]?.textContent ?? ""));
   expect([...new Set(bridge.unanswered)]).toEqual([]);
 });

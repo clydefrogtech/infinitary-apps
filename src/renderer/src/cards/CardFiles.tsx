@@ -425,7 +425,7 @@ export function CardFilesCount({
         data-card-files-count-line=""
         ref={lineRef}
         title={
-          [line ?? fileLine ?? (named ? fileNameList(files) : undefined), fileRefusal]
+          [line ?? fileRefusal ?? fileLine, named ? fileNameList(files) : undefined]
             .filter(Boolean)
             .join(" · ") || undefined
         }
@@ -437,10 +437,11 @@ export function CardFilesCount({
           // ring stays whole, and the line never scrolls to a Save past its end.
           ...(fileSaves ? { overflowX: "clip", overflowY: "visible" } : { overflow: "hidden" }),
           textOverflow: "ellipsis",
-          color: problem ? "var(--fg-2)" : "var(--fg-3)",
+          color: problem || fileRefusal ? "var(--fg-2)" : "var(--fg-3)",
         }}
       >
-        {line ?? fileLine ?? (
+        {/* A refused file's reason stands in the count's place, where a save's success reads, so a long row of names cannot hide it. */}
+        {line ?? fileRefusal ?? fileLine ?? (
           <>
             <span style={{ color: "var(--fg-1)" }}>{count}</span> · {fileSizeWords(bytes)}
           </>
@@ -453,8 +454,6 @@ export function CardFilesCount({
             </span>
           </>
         )}
-        {/* After the names, so a long refusal gives way before any file's Save does. */}
-        {fileRefusal && <span style={{ color: "var(--fg-2)" }}> · {fileRefusal}</span>}
       </span>
       {onToggle && (
         <Button
