@@ -440,7 +440,12 @@ on the same one line so the row is no taller (#3361),
 with Show all and Save all;
 Show all opens every row as above and Show fewer folds back to the one row,
 and one file keeps its own row.
-A file's Save on that row saves that file alone, as a row's Save does: the row's line then reads saved in Downloads in the count's place, or why it was not saved after the names, the button says the name the file took on rest, and the same focused button opens the saved file.
+A file's Save on that row saves that file alone,
+as a row's Save does:
+the row's line then reads saved in Downloads in the count's place,
+or why it was not saved after the names,
+the button says the name the file took on rest,
+and the same focused button opens the saved file.
 The card decides from what the middle's title, asked line and body content need against the room the middle would have with the rows whole and the card grown to its cap (`useBodyWouldScroll`, `CardFiles.tsx`); folded, that room leaves out what the whole rows took, so folding never gives back the room that would unfold it, and the layout cannot loop.
 It decides again when the window, the body or its revision changes, and a list the captain opened stays open until they fold it.
 The fold is display only: a crewmate may still hand any number of files, and a revision's new list folds again from its own count.

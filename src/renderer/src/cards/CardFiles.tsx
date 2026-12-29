@@ -407,12 +407,11 @@ export function CardFilesCount({
           color: problem ? "var(--fg-2)" : "var(--fg-3)",
         }}
       >
-        {line ??
-          fileLine ?? (
-            <>
-              <span style={{ color: "var(--fg-1)" }}>{count}</span> · {fileSizeWords(bytes)}
-            </>
-          )}
+        {line ?? fileLine ?? (
+          <>
+            <span style={{ color: "var(--fg-1)" }}>{count}</span> · {fileSizeWords(bytes)}
+          </>
+        )}
         {fileSaves && (
           <>
             {" · "}
