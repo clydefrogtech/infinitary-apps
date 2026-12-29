@@ -56,8 +56,8 @@ The container's first process keeps the lease, so it runs out with nothing alive
 A container whose lease ran out is not started again.
 
 A runtime's client leaves its command running when the client ends, so the exec face marks each command's processes with a variable and ends every process that carries it.
-macOS shows no process another's variables, so in a macOS guest the face finds them by parent and by process group.
-There a process that left both, as one that made itself a daemon does, outlives its command and ends only with the machine.
+A macOS guest shows no process another's variables, so there the face finds them by parent and by process group.
+A process that left both there, as one that made itself a daemon does, outlives its command and ends only with the machine.
 
 A runtime inside a virtual machine can mount an empty folder in place of one it was not given.
 The driver puts a file with a random name in a shared workspace, looks for it inside, removes it, and refuses the workspace when it was not there.
