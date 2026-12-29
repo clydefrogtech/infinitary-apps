@@ -9,7 +9,7 @@
       "picture": {
         "dark": "folded-card-files-save-each-dark.webp",
         "light": "folded-card-files-save-each-light.webp",
-        "alt": "A long card whose files fold into one row: after FILE and 3 files, each file's name has a download mark and is its own button, before Show all and Save all."
+        "alt": "A long card whose files fold into one row: after FILE and 3 files, each file's name is its own small outlined button with a download mark, before Show all and Save all."
       },
       "docsSite": [
         "cards-and-decisions"
