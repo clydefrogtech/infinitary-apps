@@ -6,6 +6,9 @@ import { page, userEvent } from "vitest/browser";
 import {
   CARD_FILE_WORDS,
   cardFileInFolderWords,
+  cardFileOpenNamedWords,
+  cardFileSavedWords,
+  cardFileSaveNamedWords,
   cardFilesAllWords,
   cardFilesMoreWords,
   cardFilesSavedAllWords,
@@ -28,6 +31,11 @@ import { openSize, openWindow } from "./window";
  * and the counting row stay for a body that fits beside them, and a body
  * that would scroll beside them gets the counting row alone, naming every
  * file.
+ *
+ * Issue #3361: a person handed three files on a long decision card could not
+ * find a way to save one, since that named row offered only Show all and
+ * Save all, and asked whether a card's file can be downloaded at all. The
+ * named row's names are each file's own Save, then Open.
  */
 
 const TITLE = "Four hero shots re-recorded with pauses and close-ups; the rigor shot stays";
@@ -176,8 +184,16 @@ test("a note's sixteen files fold to three rows and a counting row; Show all, Sh
   expect(line.textContent).toContain(
     `${cardFilesAllWords(5)} · ${fileSizeWords(sum(FILES.slice(0, 5)))}`,
   );
-  for (const file of FILES.slice(0, 5)) expect(line.textContent).toContain(file.name);
-  expect(FILES.slice(5).some((file) => line.textContent?.includes(file.name))).toBe(false);
+  const names = () => [
+    ...count().querySelectorAll<HTMLButtonElement>("[data-card-files-names] button"),
+  ];
+  // Each file Save all already saved into the folder offers Open by the name it took there.
+  expect(names().map((each) => each.getAttribute("aria-label"))).toEqual(
+    FILES.slice(0, 5).map((file) => cardFileOpenNamedWords(file.name)),
+  );
+  for (const file of FILES.slice(0, 5))
+    expect(names().some((each) => each.textContent === file.name)).toBe(true);
+  expect(FILES.slice(5).some((file) => count().textContent?.includes(file.name))).toBe(false);
 
   // Section: Show all opens every row and Show fewer folds back to the one row; the fold never unfolds itself.
   const named = button(CARD_FILE_WORDS.showAll) as HTMLButtonElement;
@@ -190,5 +206,54 @@ test("a note's sixteen files fold to three rows and a counting row; Show all, Sh
   for (let frame = 0; frame < 6; frame++) await new Promise((done) => requestAnimationFrame(done));
   expect(shown("[data-card-files]")?.getAttribute("data-card-files")).toBe("named");
   expect(rows()).toHaveLength(0);
+
+  // Section: #3361, a long card's three files not yet saved each show their own Save in the named row, beside Show all and Save all.
+  saved = { files: [], batch: null };
+  bridge.answer("inf:cards:save-file", (_cardId, id) => {
+    const savedAs = card.files?.find((file) => file.id === id)?.name ?? String(id);
+    saved = { files: [...saved.files, { id: String(id), savedAs }], batch: null };
+    return { savedAs, path: `/Downloads/${savedAs}` };
+  });
+  const three = FILES.slice(5, 8);
+  const fresh = {
+    ...revised,
+    files: card.files?.slice(5, 8),
+    body: `<p>${PARAGRAPH}</p>`.repeat(8),
+  };
+  bridge.push("inf:cards", [fresh]);
+  await expect
+    .poll(() => names().map((each) => each.getAttribute("aria-label")))
+    .toEqual(three.map((file) => cardFileSaveNamedWords(file.name)));
+  expect(shown("[data-card-files]")?.getAttribute("data-card-files")).toBe("named");
+  expect([...count().querySelectorAll("button")].map((each) => each.textContent?.trim())).toEqual([
+    ...three.map((file) => file.name),
+    CARD_FILE_WORDS.showAll,
+    CARD_FILE_WORDS.saveAll,
+  ]);
+  // Each Save is in sight inside the card, never cut off by the row.
+  const files = (shown("[data-card-files]") as HTMLElement).getBoundingClientRect();
+  for (const each of names()) {
+    const at = each.getBoundingClientRect();
+    expect(each.checkVisibility()).toBe(true);
+    expect(at.left).toBeGreaterThanOrEqual(files.left - 0.5);
+    expect(at.right).toBeLessThanOrEqual(files.right + 0.5);
+  }
+
+  // Section: Enter on the second file's Save saves that file alone; the row says where, and the same focused button opens it.
+  const second = names()[1] as HTMLButtonElement;
+  second.focus();
+  await userEvent.keyboard("{Enter}");
+  const secondId = fresh.files?.[1]?.id;
+  await expect.poll(() => bridge.requests("inf:cards:save-file")).toEqual([[card.id, secondId]]);
+  await expect
+    .poll(() => second.getAttribute("aria-label"))
+    .toBe(cardFileOpenNamedWords(three[1]?.name ?? ""));
+  expect(document.activeElement).toBe(second);
+  expect(count().textContent).toContain(cardFileSavedWords(three[1]?.name ?? ""));
+  expect(names()[0]?.getAttribute("aria-label")).toBe(cardFileSaveNamedWords(three[0]?.name ?? ""));
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .poll(() => bridge.requests("inf:cards:open-saved-file").at(-1))
+    .toEqual([card.id, secondId]);
   expect([...new Set(bridge.unanswered)]).toEqual([]);
 });

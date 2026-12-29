@@ -1,17 +1,28 @@
 import { fileSizeWords } from "@shared/attachments";
 import type { CardFile, SavedCardFiles } from "@shared/cardFiles";
-import { languageLocale } from "@shared/i18n/current";
+import * as m from "@shared/i18n/messages.generated";
 import { viewableKindOf } from "@shared/viewableFiles";
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button, MicroLabel } from "../design";
+import { VIEWER_ICON } from "../design/cards/ViewerShell";
 import {
   CARD_FILE_WORDS,
   cardFileInFolderWords,
   cardFileMissingWords,
   cardFileNotSavedWords,
+  cardFileOpenNamedWords,
   cardFileOriginWords,
   cardFileRevealedWords,
   cardFileSavedWords,
+  cardFileSaveNamedWords,
   cardFilesAllWords,
   cardFilesMoreWords,
   cardFilesPartlySavedWords,
@@ -44,7 +55,8 @@ const OPEN_ROWS = 6;
  * Five or more files fold: the first three in the crewmate's order, then a
  * counting row with Show all and Save all. In a card whose body would
  * scroll with those rows whole, two or more files fold to that counting
- * row alone, which names them all (#627). Show all opens every row in a
+ * row alone (#627), where each file's name is its own Save and then Open,
+ * so no file is out of reach of one click (#3361). Show all opens every row in a
  * list that scrolls after six; the counting row stays below it with Show
  * fewer. Save all saves every file into one new folder in Downloads named
  * `folderName`, the task's title. A revision's new list folds again.
@@ -79,6 +91,8 @@ function CardFileList({
   folderName: string;
 }) {
   const [open, setOpen] = useState(false);
+  // The named row's file whose Save or Open was pressed last: its outcome is the row's line.
+  const [pressed, setPressed] = useState<string | null>(null);
   const saves = useCardFileSaves(cardId, files, folderName);
   const { saved, pending, notices, busy, act } = saves;
   const viewing = useFileViewing(cardId, saves);
@@ -87,6 +101,15 @@ function CardFileList({
   const short = useBodyWouldScroll(root, files.length > 1, open);
   const folds = short || files.length > FOLD_AT;
   const shown = folds && !open ? files.slice(0, short ? 0 : SHOWN_FOLDED) : files;
+  const named = short && !open;
+  const pressedEntry = pressed ? saved?.files.find(({ id }) => id === pressed) : undefined;
+  const pressedLine = pressed
+    ? notices[pressed] ||
+      (pressedEntry &&
+        (pressedEntry.folder
+          ? cardFileInFolderWords(pressedEntry.folder)
+          : cardFileSavedWords(pressedEntry.savedAs)))
+    : undefined;
   // The open list stops growing at its sixth row, measured from the rows
   // themselves so it follows the type size, and scrolls past it.
   useLayoutEffect(() => {
@@ -147,7 +170,29 @@ function CardFileList({
         <CardFilesCount
           files={files}
           hidden={open ? 0 : files.length - shown.length}
-          named={short && !open}
+          named={named}
+          fileLine={named ? pressedLine || undefined : undefined}
+          fileSaves={
+            named
+              ? files.map((file) => {
+                  const entry = saved?.files.find(({ id }) => id === file.id);
+                  return (
+                    <CardFileNamedSave
+                      key={file.id}
+                      file={file}
+                      saved={entry}
+                      saving={pending?.id === file.id && pending.saving}
+                      busy={busy}
+                      refused={!!notices[file.id]}
+                      onPress={() => {
+                        setPressed(file.id);
+                        void act(file.id, !!entry, entry?.savedAs ?? file.name);
+                      }}
+                    />
+                  );
+                })
+              : undefined
+          }
           open={open}
           saved={saved?.batch}
           saving={pending?.id === null && pending.saving}
@@ -279,7 +324,10 @@ export function useFileViewing(
 
 /**
  * The counting row under a folded or opened file list, and the Files tab's
- * Save all row, which has no list to fold and so no `onToggle`.
+ * Save all row, which has no list to fold and so no `onToggle`. Named, it
+ * stands for every file and holds each one's own Save (`fileSaves`) inline
+ * on its one line, where the names were text, so the row is no taller and
+ * the body keeps its room (#627).
  */
 export function CardFilesCount({
   files,
@@ -290,25 +338,30 @@ export function CardFilesCount({
   saving,
   busy,
   notice,
+  fileLine,
+  fileSaves,
   onToggle,
   onPress,
 }: {
   files: readonly CardFile[];
   hidden: number;
-  /** The row stands for every file and names them. */
+  /** The row stands for every file. */
   named: boolean;
   open: boolean;
   saved: SavedCardFiles["batch"] | undefined;
   saving: boolean;
   busy: boolean;
   notice?: string;
+  /** What the named row's last pressed file Save did: where it saved, or why not. */
+  fileLine?: string | undefined;
+  /** Each file's own Save, on the named row. */
+  fileSaves?: ReactNode;
   onToggle?: () => void;
   onPress: () => void;
 }) {
   const counted = open ? files : files.slice(files.length - hidden);
   const bytes = counted.reduce((sum, file) => sum + file.bytes, 0);
   const count = open || named ? cardFilesAllWords(files.length) : cardFilesMoreWords(hidden);
-  const names = named ? fileNameList(files) : undefined;
   const failed = saved?.failed[0];
   const problem =
     notice ||
@@ -337,12 +390,14 @@ export function CardFilesCount({
       <MicroLabel style={{ flexShrink: 0 }}>{CARD_FILE_WORDS.label}</MicroLabel>
       <span
         data-card-files-count-line=""
-        title={line ?? names}
+        title={[line, fileLine].filter(Boolean).join(" · ") || undefined}
         style={{
           flex: 1,
           minWidth: 0,
           whiteSpace: "nowrap",
-          overflow: "hidden",
+          // Clipped across, never down, with the Saves inside: a focused Save's
+          // ring stays whole, and the line never scrolls to a Save past its end.
+          ...(fileSaves ? { overflowX: "clip", overflowY: "visible" } : { overflow: "hidden" }),
           textOverflow: "ellipsis",
           color: problem ? "var(--fg-2)" : "var(--fg-3)",
         }}
@@ -350,19 +405,18 @@ export function CardFilesCount({
         {line ?? (
           <>
             <span style={{ color: "var(--fg-1)" }}>{count}</span> · {fileSizeWords(bytes)}
-            {names && (
-              <>
-                {" · "}
-                <span
-                  data-card-files-names=""
-                  style={{ fontFamily: "var(--font-mono)", color: "var(--fg-2)" }}
-                >
-                  {names}
-                </span>
-              </>
-            )}
           </>
         )}
+        {fileSaves && (
+          <>
+            {" · "}
+            <span data-card-files-names="" style={{ fontFamily: "var(--font-mono)" }}>
+              {fileSaves}
+            </span>
+          </>
+        )}
+        {/* After the names, so a long line gives way before any file's Save does. */}
+        {fileLine && <> · {fileLine}</>}
       </span>
       {onToggle && (
         <Button
@@ -393,10 +447,71 @@ export function CardFilesCount({
   );
 }
 
-/** The files' names as one list in the app's language: `a, b, c` in English. */
-function fileNameList(files: readonly CardFile[]): string {
-  return new Intl.ListFormat(languageLocale(), { type: "unit", style: "short" }).format(
-    files.map((file) => file.name),
+/**
+ * One file's own Save on the named row (#3361): its name in mono after a
+ * download glyph, a ghost button sized to the line's text so the row keeps
+ * its height, which becomes Open once the file is saved. Its accessible name
+ * says what a press does; where the file went is its note.
+ */
+function CardFileNamedSave({
+  file,
+  saved,
+  saving,
+  busy,
+  refused,
+  onPress,
+}: {
+  file: CardFile;
+  saved: SavedCardFiles["files"][number] | undefined;
+  saving: boolean;
+  busy: boolean;
+  refused: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      data-card-files-name={file.id}
+      data-card-file-state={saving ? "saving" : saved ? "saved" : refused ? "refused" : "idle"}
+      aria-label={saved ? cardFileOpenNamedWords(saved.savedAs) : cardFileSaveNamedWords(file.name)}
+      note={
+        saved
+          ? saved.folder
+            ? cardFileInFolderWords(saved.folder)
+            : cardFileSavedWords(saved.savedAs)
+          : m.uiPictureViewerSaveToDownloads()
+      }
+      // Off, not disabled, while it saves: it keeps the focus a key press gave it.
+      off={busy}
+      icon={
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          {...VIEWER_ICON}
+          aria-hidden="true"
+          style={{ flexShrink: 0 }}
+        >
+          <path d={saved ? "M8 16 16 8M10 8h6v6" : "M12 4v11m-5-5 5 5 5-5M5 20h14"} />
+        </svg>
+      }
+      style={{
+        gap: 2,
+        border: "none",
+        padding: "0 var(--space-1)",
+        marginInlineEnd: "var(--space-1)",
+        verticalAlign: "baseline",
+        fontFamily: "inherit",
+        fontSize: "inherit",
+        fontWeight: 400,
+        lineHeight: "inherit",
+        color: "var(--fg-2)",
+      }}
+      onClick={onPress}
+    >
+      {saving ? CARD_FILE_WORDS.saving : file.name}
+    </Button>
   );
 }
 
