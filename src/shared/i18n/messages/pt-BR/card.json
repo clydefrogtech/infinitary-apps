@@ -433,6 +433,7 @@
   "cardFileSave": "Salvar",
   "cardFileSaveNamed": "Salvar {name}",
   "cardFileSaved": "salvo em Downloads como {savedAs}",
+  "cardFileSavedHere": "salvo em Downloads",
   "cardFileSaving": "Salvando",
   "cardFileView": "Ver",
   "cardFilesAll": {

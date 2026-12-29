@@ -452,6 +452,7 @@
   "cardFileSave": "Сохранить",
   "cardFileSaveNamed": "Сохранить {name}",
   "cardFileSaved": "сохранён в «Загрузках» как {savedAs}",
+  "cardFileSavedHere": "сохранён в «Загрузках»",
   "cardFileSaving": "Сохранение",
   "cardFileView": "Просмотреть",
   "cardFilesAll": {

@@ -50,6 +50,11 @@ export function cardFileSaveNamedWords(name: string): string {
   return m.cardFileSaveNamed({ name });
 }
 
+/** The named row's short line once one file saved into Downloads; its button's note says the name it took. */
+export function cardFileSavedHereWords(): string {
+  return m.cardFileSavedHere();
+}
+
 /** That button once the file is saved, by the name it took in Downloads. */
 export function cardFileOpenNamedWords(name: string): string {
   return m.cardFileOpenNamed({ name });

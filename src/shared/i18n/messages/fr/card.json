@@ -433,6 +433,7 @@
   "cardFileSave": "Enregistrer",
   "cardFileSaveNamed": "Enregistrer {name}",
   "cardFileSaved": "enregistré dans Téléchargements sous le nom {savedAs}",
+  "cardFileSavedHere": "enregistré dans Téléchargements",
   "cardFileSaving": "Enregistrement",
   "cardFileView": "Voir",
   "cardFilesAll": {

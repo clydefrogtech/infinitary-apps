@@ -7,6 +7,7 @@ import {
   CARD_FILE_WORDS,
   cardFileInFolderWords,
   cardFileOpenNamedWords,
+  cardFileSavedHereWords,
   cardFileSavedWords,
   cardFileSaveNamedWords,
   cardFilesAllWords,
@@ -230,14 +231,18 @@ test("a note's sixteen files fold to three rows and a counting row; Show all, Sh
     CARD_FILE_WORDS.showAll,
     CARD_FILE_WORDS.saveAll,
   ]);
-  // Each Save is in sight inside the card, never cut off by the row.
-  const files = (shown("[data-card-files]") as HTMLElement).getBoundingClientRect();
-  for (const each of names()) {
-    const at = each.getBoundingClientRect();
-    expect(each.checkVisibility()).toBe(true);
-    expect(at.left).toBeGreaterThanOrEqual(files.left - 0.5);
-    expect(at.right).toBeLessThanOrEqual(files.right + 0.5);
-  }
+  // Each Save is whole inside the row's line, never clipped by it or hidden under Show all.
+  const countLine = shown("[data-card-files-count-line]") as HTMLElement;
+  const inSight = () => {
+    const room = countLine.getBoundingClientRect();
+    for (const each of names()) {
+      const at = each.getBoundingClientRect();
+      expect(each.checkVisibility()).toBe(true);
+      expect(at.left).toBeGreaterThanOrEqual(room.left - 0.5);
+      expect(at.right).toBeLessThanOrEqual(room.right + 0.5);
+    }
+  };
+  inSight();
 
   // Section: Enter on the second file's Save saves that file alone; the row says where, and the same focused button opens it.
   const second = names()[1] as HTMLButtonElement;
@@ -249,7 +254,10 @@ test("a note's sixteen files fold to three rows and a counting row; Show all, Sh
     .poll(() => second.getAttribute("aria-label"))
     .toBe(cardFileOpenNamedWords(three[1]?.name ?? ""));
   expect(document.activeElement).toBe(second);
-  expect(count().textContent).toContain(cardFileSavedWords(three[1]?.name ?? ""));
+  // The line stands in for the count in a few words (the name it took is the button's note), so no Save is pushed off the row.
+  expect(countLine.textContent?.startsWith(cardFileSavedHereWords())).toBe(true);
+  expect(second.getAttribute("aria-description")).toBe(cardFileSavedWords(three[1]?.name ?? ""));
+  inSight();
   expect(names()[0]?.getAttribute("aria-label")).toBe(cardFileSaveNamedWords(three[0]?.name ?? ""));
   await userEvent.keyboard("{Enter}");
   await expect

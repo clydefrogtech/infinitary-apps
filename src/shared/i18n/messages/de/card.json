@@ -414,6 +414,7 @@
   "cardFileSave": "Sichern",
   "cardFileSaveNamed": "{name} sichern",
   "cardFileSaved": "in „Downloads“ als {savedAs} gesichert",
+  "cardFileSavedHere": "in „Downloads“ gesichert",
   "cardFileSaving": "Wird gesichert",
   "cardFileView": "Ansehen",
   "cardFilesAll": {

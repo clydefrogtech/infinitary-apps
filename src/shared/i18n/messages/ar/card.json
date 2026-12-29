@@ -490,6 +490,7 @@
   "cardFileSave": "حفظ",
   "cardFileSaveNamed": "حفظ {name}",
   "cardFileSaved": "حُفظ في التنزيلات باسم {savedAs}",
+  "cardFileSavedHere": "حُفظ في التنزيلات",
   "cardFileSaving": "جارٍ الحفظ",
   "cardFileView": "عرض",
   "cardFilesAll": {

@@ -395,6 +395,7 @@
   "cardFileSave": "保存",
   "cardFileSaveNamed": "{name} を保存",
   "cardFileSaved": "「ダウンロード」に {savedAs} として保存しました",
+  "cardFileSavedHere": "「ダウンロード」に保存しました",
   "cardFileSaving": "保存中",
   "cardFileView": "表示",
   "cardFilesAll": {

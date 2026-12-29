@@ -452,6 +452,7 @@
   "cardFileSave": "Uložit",
   "cardFileSaveNamed": "Uložit {name}",
   "cardFileSaved": "uloženo ve složce Stažené soubory jako {savedAs}",
+  "cardFileSavedHere": "uloženo ve složce Stažené soubory",
   "cardFileSaving": "Ukládá se",
   "cardFileView": "Zobrazit",
   "cardFilesAll": {

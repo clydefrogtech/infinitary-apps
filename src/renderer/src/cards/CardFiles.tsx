@@ -21,6 +21,7 @@ import {
   cardFileOpenNamedWords,
   cardFileOriginWords,
   cardFileRevealedWords,
+  cardFileSavedHereWords,
   cardFileSavedWords,
   cardFileSaveNamedWords,
   cardFilesAllWords,
@@ -103,13 +104,13 @@ function CardFileList({
   const shown = folds && !open ? files.slice(0, short ? 0 : SHOWN_FOLDED) : files;
   const named = short && !open;
   const pressedEntry = pressed ? saved?.files.find(({ id }) => id === pressed) : undefined;
-  const pressedLine = pressed
-    ? notices[pressed] ||
-      (pressedEntry &&
-        (pressedEntry.folder
-          ? cardFileInFolderWords(pressedEntry.folder)
-          : cardFileSavedWords(pressedEntry.savedAs)))
-    : undefined;
+  const pressedRefusal = pressed ? notices[pressed] || undefined : undefined;
+  const pressedLine =
+    pressedEntry && !pressedRefusal
+      ? pressedEntry.folder
+        ? cardFileInFolderWords(pressedEntry.folder)
+        : cardFileSavedHereWords()
+      : undefined;
   // The open list stops growing at its sixth row, measured from the rows
   // themselves so it follows the type size, and scrolls past it.
   useLayoutEffect(() => {
@@ -171,7 +172,8 @@ function CardFileList({
           files={files}
           hidden={open ? 0 : files.length - shown.length}
           named={named}
-          fileLine={named ? pressedLine || undefined : undefined}
+          fileLine={named ? pressedLine : undefined}
+          fileRefusal={named ? pressedRefusal : undefined}
           fileSaves={
             named
               ? files.map((file) => {
@@ -339,6 +341,7 @@ export function CardFilesCount({
   busy,
   notice,
   fileLine,
+  fileRefusal,
   fileSaves,
   onToggle,
   onPress,
@@ -352,8 +355,10 @@ export function CardFilesCount({
   saving: boolean;
   busy: boolean;
   notice?: string;
-  /** What the named row's last pressed file Save did: where it saved, or why not. */
+  /** Where the named row's last pressed file Save put it, short enough to stand in for the count. */
   fileLine?: string | undefined;
+  /** Why the named row's last pressed file Save did not save it. */
+  fileRefusal?: string | undefined;
   /** Each file's own Save, on the named row. */
   fileSaves?: ReactNode;
   onToggle?: () => void;
@@ -390,7 +395,7 @@ export function CardFilesCount({
       <MicroLabel style={{ flexShrink: 0 }}>{CARD_FILE_WORDS.label}</MicroLabel>
       <span
         data-card-files-count-line=""
-        title={[line, fileLine].filter(Boolean).join(" · ") || undefined}
+        title={[line ?? fileLine, fileRefusal].filter(Boolean).join(" · ") || undefined}
         style={{
           flex: 1,
           minWidth: 0,
@@ -402,11 +407,12 @@ export function CardFilesCount({
           color: problem ? "var(--fg-2)" : "var(--fg-3)",
         }}
       >
-        {line ?? (
-          <>
-            <span style={{ color: "var(--fg-1)" }}>{count}</span> · {fileSizeWords(bytes)}
-          </>
-        )}
+        {line ??
+          fileLine ?? (
+            <>
+              <span style={{ color: "var(--fg-1)" }}>{count}</span> · {fileSizeWords(bytes)}
+            </>
+          )}
         {fileSaves && (
           <>
             {" · "}
@@ -415,8 +421,8 @@ export function CardFilesCount({
             </span>
           </>
         )}
-        {/* After the names, so a long line gives way before any file's Save does. */}
-        {fileLine && <> · {fileLine}</>}
+        {/* After the names, so a long refusal gives way before any file's Save does. */}
+        {fileRefusal && <span style={{ color: "var(--fg-2)" }}> · {fileRefusal}</span>}
       </span>
       {onToggle && (
         <Button
@@ -449,8 +455,7 @@ export function CardFilesCount({
 
 /**
  * One file's own Save on the named row (#3361): its name in mono after a
- * download glyph, a ghost button sized to the line's text so the row keeps
- * its height, which becomes Open once the file is saved. Its accessible name
+ * download glyph, which becomes Open once the file is saved. Its accessible name
  * says what a press does; where the file went is its note.
  */
 function CardFileNamedSave({
@@ -470,7 +475,7 @@ function CardFileNamedSave({
 }) {
   return (
     <Button
-      variant="ghost"
+      variant="secondary"
       size="sm"
       data-card-files-name={file.id}
       data-card-file-state={saving ? "saving" : saved ? "saved" : refused ? "refused" : "idle"}
@@ -496,17 +501,18 @@ function CardFileNamedSave({
           <path d={saved ? "M8 16 16 8M10 8h6v6" : "M12 4v11m-5-5 5 5 5-5M5 20h14"} />
         </svg>
       }
+      // Outlined as Save all is, but no taller than it, so the row keeps its
+      // height (#627) and each name still reads as a 22px control.
       style={{
         gap: 2,
-        border: "none",
+        height: 22,
         padding: "0 var(--space-1)",
         marginInlineEnd: "var(--space-1)",
-        verticalAlign: "baseline",
+        verticalAlign: "middle",
         fontFamily: "inherit",
         fontSize: "inherit",
         fontWeight: 400,
-        lineHeight: "inherit",
-        color: "var(--fg-2)",
+        color: "var(--fg-1)",
       }}
       onClick={onPress}
     >

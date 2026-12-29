@@ -452,6 +452,7 @@
   "cardFileSave": "Zapisz",
   "cardFileSaveNamed": "Zapisz {name}",
   "cardFileSaved": "zapisany w folderze Pobrane jako {savedAs}",
+  "cardFileSavedHere": "zapisany w folderze Pobrane",
   "cardFileSaving": "Zapisywanie",
   "cardFileView": "Zobacz",
   "cardFilesAll": {

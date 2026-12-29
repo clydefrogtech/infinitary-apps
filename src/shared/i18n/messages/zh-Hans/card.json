@@ -395,6 +395,7 @@
   "cardFileSave": "保存",
   "cardFileSaveNamed": "保存 {name}",
   "cardFileSaved": "已保存到“下载”，名为 {savedAs}",
+  "cardFileSavedHere": "已保存到“下载”",
   "cardFileSaving": "正在保存",
   "cardFileView": "查看",
   "cardFilesAll": {
