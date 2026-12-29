@@ -5,7 +5,6 @@ import { promisify } from "node:util";
 import {
   CONTAINER_RUNTIMES,
   type ContainerRuntime,
-  isGuest,
   type RunsIn,
   type RuntimeFact,
 } from "@shared/runsIn";
@@ -23,8 +22,6 @@ import { containedOpen } from "./containedOpen";
 // container ... Pi's bash tool, the Claude client's shell wrapper", "A missing runtime refuses the
 // start ... and never falls back to a working copy", "Antigravity runs its own commands on the
 // computer, so such a project refuses its crewmates by name".
-// A virtual machine shares no folder (INF-18978: "Files move over the exec stream"), and Claude's own
-// file tools work on the computer, so there Claude is refused by name too.
 // Rule: the shell command of a crewmate's Pi or Claude session runs in its task's container or
 // virtual machine exactly when its task has one, and one that cannot be had opens no session.
 // Bound: a working copy and each runtime; each kind of session; a computer that opens containers,
@@ -133,10 +130,7 @@ describe("a crewmate's session on a task that may have a container", () => {
             const opened = await containedOpen(computer(kind, at.enter), spec, []).catch(
               (error: unknown) => error as Error,
             );
-            const enters =
-              binding.backend === "pi" ||
-              (binding.backend === "claude" && !(runsIn && isGuest(runsIn)));
-            const opens = !runsIn || (kind === "opens" && enters);
+            const opens = !runsIn || (kind === "opens" && binding.backend !== "antigravity");
             expect(opened instanceof Error, label).toBe(!opens);
             const outcome = !opens ? "refused" : runsIn ? "in the container" : "on the computer";
             outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
@@ -147,8 +141,8 @@ describe("a crewmate's session on a task that may have a container", () => {
           }
     expect(outcomes).toEqual({
       "on the computer": 24,
-      "in the container": 16,
-      refused: 104,
+      "in the container": 20,
+      refused: 100,
     });
   });
 
@@ -165,11 +159,10 @@ describe("a crewmate's session on a task that may have a container", () => {
         (error: Error) => error.message,
       );
     };
-    const [pi, claude, antigravity] = BINDINGS as [SessionBinding, SessionBinding, SessionBinding];
+    const [pi, , antigravity] = BINDINGS as [SessionBinding, SessionBinding, SessionBinding];
     expect(await said("runtime stopped", pi)).toMatch(/Podman/);
     expect(await said("start failed", pi)).toBe("the start said no");
     expect(await said("opens", antigravity)).toMatch(/Antigravity/);
-    expect(await said("opens", claude, "tart-macos")).toMatch(/Claude.*virtual machine/);
     expect(await said("opens", antigravity, "tart-linux")).toMatch(/Antigravity.*virtual machine/);
   });
 

@@ -172,7 +172,6 @@ Install the container app yourself and keep it running on each computer that run
 Antigravity runs its commands on the computer itself, so it takes no tasks in such a project.
 On a Mac with Apple silicon, the list also offers a Linux or a macOS virtual machine on **Tart**, which you install yourself. The macOS one comes with Xcode.
 A computer's first virtual machine downloads its system, often tens of gigabytes, and macOS lets one Mac run at most two macOS virtual machines at a time.
-Claude's own tools work on the computer's files, so Claude takes no tasks in a virtual machine.
 A task that has started stays where it is when you change this.
 
 ## Focus on one project

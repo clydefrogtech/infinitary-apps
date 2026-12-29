@@ -79,7 +79,7 @@ test("a Claude crewmate's own file and command tools work in a container that sh
           .map(mountCount),
       ).toEqual([0]);
       const [first = "", read = "", edited = "", shell = ""] = answered;
-      expect(reading(first, "os")).toBe("Linux");
+      expect(reading(first, "os")).toBe(RUNTIME === "tart-macos" ? "Darwin" : "Linux");
       expect(read).toContain("<p>Draft</p>");
       expect(edited).toContain("has been updated successfully");
       expect(reading(shell, "page")).toBe(CLAUDE_INSIDE_PAGE.trim());

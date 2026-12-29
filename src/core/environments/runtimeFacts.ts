@@ -72,15 +72,14 @@ export async function refuseUncontained(
 
 /**
  * Why a backend cannot work in this runtime. Antigravity's program runs its
- * own commands, and the file tools of Claude's work on this computer's files,
- * which a virtual machine does not share (docs/worker-environments.md, "The
- * copy inside").
+ * own commands on this computer (docs/worker-environments.md, "What is inside
+ * and what stays out").
  */
 export function backendRefusal(runtime: ContainerRuntime, backend: string): SaidPart | undefined {
-  const guest = isGuest(runtime);
-  if (backend === "antigravity")
-    return saidPart(guest ? "crewmateGuestNoAntigravity" : "crewmateContainerNoAntigravity");
-  return guest && backend === "claude" ? saidPart("crewmateGuestNoClaude") : undefined;
+  if (backend !== "antigravity") return undefined;
+  return saidPart(
+    isGuest(runtime) ? "crewmateGuestNoAntigravity" : "crewmateContainerNoAntigravity",
+  );
 }
 
 /**

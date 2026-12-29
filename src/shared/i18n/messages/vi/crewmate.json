@@ -49,7 +49,6 @@
   "crewmateFold": "thu gọn",
   "crewmateGitTookTooLong": "Git mất quá nhiều thời gian để trả lời nên Infinitary đã dừng Git.",
   "crewmateGuestNoAntigravity": "Antigravity chạy lệnh ngay trên máy tính, còn các lệnh của tác vụ này chạy trong máy ảo. Hãy chọn mô hình khác cho tác vụ.",
-  "crewmateGuestNoClaude": "Các công cụ riêng của Claude đọc và ghi tệp ngay trên máy tính, còn các tệp của tác vụ này nằm trong máy ảo. Hãy chọn mô hình của nhà cung cấp khác cho tác vụ.",
   "crewmateGuestUnsupported": "{computer} không mở được máy ảo cho các lệnh của tác vụ này: cần máy Mac có Apple silicon. Hãy chuyển tác vụ sang một máy như vậy.",
   "crewmateGuestUnsupportedHere": "Máy tính này không mở được máy ảo cho các lệnh của tác vụ này: cần máy Mac có Apple silicon. Hãy chuyển tác vụ sang một máy như vậy.",
   "crewmateIdle": "Đang nghỉ",

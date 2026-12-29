@@ -2383,7 +2383,7 @@
   "settingsProjectsRowRunsIn": "commands in {runtime}",
   "settingsProjectsRunsIn": "Runs in",
   "settingsProjectsRunsInContainer": "Local container",
-  "settingsProjectsRunsInDescription": "Where its crewmates run their commands. In a container or a virtual machine, commands reach the network and the task’s own copy and folders, not the computer’s other files. The app that runs it must be installed and running on each computer that runs its tasks, or they do not start. A computer’s first virtual machine downloads its system, often tens of gigabytes. Claude and Antigravity models cannot work in a virtual machine. Tasks already started keep what they have.",
+  "settingsProjectsRunsInDescription": "Where its crewmates run their commands. In a container or a virtual machine, commands reach the network and the task’s own copy and folders, not the computer’s other files. The app that runs it must be installed and running on each computer that runs its tasks, or they do not start. A computer’s first virtual machine downloads its system, often tens of gigabytes. Antigravity models cannot work in a virtual machine. Tasks already started keep what they have.",
   "settingsProjectsRunsInGuest": "Virtual machine",
   "settingsProjectsRunsInMissing": "not installed",
   "settingsProjectsRunsInNeedsMac": "needs a Mac with Apple silicon",

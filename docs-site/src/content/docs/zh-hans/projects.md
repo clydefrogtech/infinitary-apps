@@ -172,7 +172,6 @@ GitHub 允许打开项目后，任务会自动开始。
 Antigravity 直接在电脑上运行命令，所以不会接手这类项目的任务。
 在配备 Apple 芯片的 Mac 上，列表还提供由 **Tart** 运行的 Linux 或 macOS 虚拟机，Tart 需要你自行安装。macOS 虚拟机自带 Xcode。
 每台电脑的第一个虚拟机会下载其系统，通常有数十 GB；macOS 只允许一台 Mac 同时运行最多两个 macOS 虚拟机。
-Claude 自带的工具处理的是电脑上的文件，所以 Claude 不会接手虚拟机中的任务。
 更改这项设置时，已开始的任务留在原处。
 
 ## 聚焦于一个项目 {#focus-on-one-project}

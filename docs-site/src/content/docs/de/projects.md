@@ -172,7 +172,6 @@ Installiere die Container-App selbst und lass sie auf jedem Computer laufen, der
 Antigravity führt seine Befehle auf dem Computer selbst aus und übernimmt deshalb in einem solchen Projekt keine Aufgaben.
 Auf einem Mac mit Apple Chip bietet die Liste auch eine virtuelle Maschine mit Linux oder macOS auf **Tart** an, das du selbst installierst. Die mit macOS bringt Xcode mit.
 Die erste virtuelle Maschine eines Computers lädt ihr System, oft Dutzende Gigabyte, und macOS lässt auf einem Mac höchstens zwei virtuelle Maschinen mit macOS gleichzeitig laufen.
-Claudes eigene Werkzeuge arbeiten mit den Dateien des Computers, deshalb übernimmt Claude keine Aufgaben in einer virtuellen Maschine.
 Eine bereits gestartete Aufgabe bleibt, wo sie ist, wenn du das änderst.
 
 ## Auf ein Projekt konzentrieren {#focus-on-one-project}

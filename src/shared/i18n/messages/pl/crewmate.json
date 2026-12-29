@@ -55,7 +55,6 @@
   "crewmateFold": "zwiń",
   "crewmateGitTookTooLong": "Git zbyt długo nie odpowiadał, więc Infinitary go zatrzymał.",
   "crewmateGuestNoAntigravity": "Antigravity wykonuje swoje polecenia na samym komputerze, a polecenia tego zadania działają w maszynie wirtualnej. Wybierz dla niego inny model.",
-  "crewmateGuestNoClaude": "Własne narzędzia Claude odczytują i zapisują pliki na samym komputerze, a pliki tego zadania są w maszynie wirtualnej. Wybierz dla niego model innego dostawcy.",
   "crewmateGuestUnsupported": "{computer} nie może otworzyć maszyny wirtualnej dla poleceń tego zadania: potrzebny jest Mac z układem Apple. Przenieś zadanie na takiego Maca.",
   "crewmateGuestUnsupportedHere": "Ten komputer nie może otworzyć maszyny wirtualnej dla poleceń tego zadania: potrzebny jest Mac z układem Apple. Przenieś zadanie na takiego Maca.",
   "crewmateIdle": "Bezczynny",

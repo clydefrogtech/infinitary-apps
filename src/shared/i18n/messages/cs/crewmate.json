@@ -55,7 +55,6 @@
   "crewmateFold": "sbalit",
   "crewmateGitTookTooLong": "Git příliš dlouho neodpovídal, a proto ho Infinitary zastavil.",
   "crewmateGuestNoAntigravity": "Antigravity spouští své příkazy přímo na počítači, ale příkazy tohoto úkolu běží ve virtuálním počítači. Vyberte pro něj jiný model.",
-  "crewmateGuestNoClaude": "Vlastní nástroje Claude čtou a zapisují soubory přímo na počítači, ale soubory tohoto úkolu jsou ve virtuálním počítači. Vyberte pro něj model jiného poskytovatele.",
   "crewmateGuestUnsupported": "{computer} neumí otevřít virtuální počítač pro příkazy tohoto úkolu: je k tomu potřeba Mac s čipem Apple. Přesuňte úkol na takový Mac.",
   "crewmateGuestUnsupportedHere": "Tento počítač neumí otevřít virtuální počítač pro příkazy tohoto úkolu: je k tomu potřeba Mac s čipem Apple. Přesuňte úkol na takový Mac.",
   "crewmateIdle": "Nečinný",

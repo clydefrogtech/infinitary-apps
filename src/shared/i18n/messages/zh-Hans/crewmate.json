@@ -49,7 +49,6 @@
   "crewmateFold": "收起",
   "crewmateGitTookTooLong": "Git 响应时间过长，因此 Infinitary 已将其停止。",
   "crewmateGuestNoAntigravity": "Antigravity 直接在电脑上运行命令，而这个任务的命令要在虚拟机中运行。请为它选择其他模型。",
-  "crewmateGuestNoClaude": "Claude 自带的工具直接读写电脑上的文件，而这个任务的文件在虚拟机中。请为它选择其他提供商的模型。",
   "crewmateGuestUnsupported": "{computer} 无法为这个任务的命令打开虚拟机：这需要配备 Apple 芯片的 Mac。请把任务移到这样的 Mac 上。",
   "crewmateGuestUnsupportedHere": "这台电脑无法为这个任务的命令打开虚拟机：这需要配备 Apple 芯片的 Mac。请把任务移到这样的 Mac 上。",
   "crewmateIdle": "空闲",

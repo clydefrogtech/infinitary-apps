@@ -59,7 +59,6 @@
   "crewmateFold": "طي",
   "crewmateGitTookTooLong": "استغرق Git وقتًا طويلًا جدًا للرد، لذلك أوقفه Infinitary.",
   "crewmateGuestNoAntigravity": "يشغّل Antigravity أوامره على الحاسوب نفسه، وأوامر هذه المهمة تعمل داخل جهاز افتراضي. اختر لها نموذجًا آخر.",
-  "crewmateGuestNoClaude": "تقرأ أدوات Claude الخاصة الملفات وتكتبها على الحاسوب نفسه، وملفات هذه المهمة داخل جهاز افتراضي. اختر لها نموذجًا من مزوّد آخر.",
   "crewmateGuestUnsupported": "لا يستطيع {computer} فتح جهاز افتراضي لأوامر هذه المهمة: يتطلب ذلك جهاز Mac بمعالج Apple silicon. انقل المهمة إلى جهاز كهذا.",
   "crewmateGuestUnsupportedHere": "لا يستطيع هذا الحاسوب فتح جهاز افتراضي لأوامر هذه المهمة: يتطلب ذلك جهاز Mac بمعالج Apple silicon. انقل المهمة إلى جهاز كهذا.",
   "crewmateIdle": "خامل",

@@ -53,7 +53,6 @@
   "crewmateFold": "replier",
   "crewmateGitTookTooLong": "Git a mis trop de temps à répondre, Infinitary l’a donc arrêté.",
   "crewmateGuestNoAntigravity": "Antigravity exécute ses commandes sur l’ordinateur lui-même, et les commandes de cette tâche s’exécutent dans une machine virtuelle. Choisissez un autre modèle pour elle.",
-  "crewmateGuestNoClaude": "Les outils propres à Claude lisent et écrivent les fichiers sur l’ordinateur lui-même, et les fichiers de cette tâche sont dans une machine virtuelle. Choisissez pour elle le modèle d’un autre fournisseur.",
   "crewmateGuestUnsupported": "{computer} ne peut pas ouvrir de machine virtuelle pour les commandes de cette tâche : il faut un Mac avec puce Apple. Déplacez la tâche vers un tel Mac.",
   "crewmateGuestUnsupportedHere": "Cet ordinateur ne peut pas ouvrir de machine virtuelle pour les commandes de cette tâche : il faut un Mac avec puce Apple. Déplacez la tâche vers un tel Mac.",
   "crewmateIdle": "Au repos",

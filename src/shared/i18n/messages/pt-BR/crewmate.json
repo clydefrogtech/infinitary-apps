@@ -53,7 +53,6 @@
   "crewmateFold": "recolher",
   "crewmateGitTookTooLong": "O Git demorou demais para responder, por isso o Infinitary o interrompeu.",
   "crewmateGuestNoAntigravity": "O Antigravity roda seus comandos no próprio computador, e os comandos desta tarefa rodam em uma máquina virtual. Escolha outro modelo para ela.",
-  "crewmateGuestNoClaude": "As ferramentas próprias do Claude leem e gravam arquivos no próprio computador, e os arquivos desta tarefa estão em uma máquina virtual. Escolha para ela um modelo de outro provedor.",
   "crewmateGuestUnsupported": "{computer} não consegue abrir uma máquina virtual para os comandos desta tarefa: isso exige um Mac com Apple Silicon. Mova a tarefa para um.",
   "crewmateGuestUnsupportedHere": "Este computador não consegue abrir uma máquina virtual para os comandos desta tarefa: isso exige um Mac com Apple Silicon. Mova a tarefa para um.",
   "crewmateIdle": "Ocioso",

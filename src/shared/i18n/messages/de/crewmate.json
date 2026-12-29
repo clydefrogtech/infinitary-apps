@@ -51,7 +51,6 @@
   "crewmateFold": "einklappen",
   "crewmateGitTookTooLong": "Git hat zu lange nicht geantwortet, deshalb hat Infinitary es gestoppt.",
   "crewmateGuestNoAntigravity": "Antigravity führt seine Befehle auf dem Computer selbst aus, und die Befehle dieser Aufgabe laufen in einer virtuellen Maschine. Wähle ein anderes Modell dafür.",
-  "crewmateGuestNoClaude": "Claudes eigene Werkzeuge lesen und schreiben Dateien auf dem Computer selbst, und die Dateien dieser Aufgabe liegen in einer virtuellen Maschine. Wähle dafür das Modell eines anderen Anbieters.",
   "crewmateGuestUnsupported": "{computer} kann für die Befehle dieser Aufgabe keine virtuelle Maschine öffnen: Dafür braucht es einen Mac mit Apple Chip. Verschiebe die Aufgabe auf einen solchen Mac.",
   "crewmateGuestUnsupportedHere": "Dieser Computer kann für die Befehle dieser Aufgabe keine virtuelle Maschine öffnen: Dafür braucht es einen Mac mit Apple Chip. Verschiebe die Aufgabe auf einen solchen Mac.",
   "crewmateIdle": "Frei",

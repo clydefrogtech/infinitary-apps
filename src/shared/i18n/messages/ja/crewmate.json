@@ -49,7 +49,6 @@
   "crewmateFold": "たたむ",
   "crewmateGitTookTooLong": "Git の応答に時間がかかりすぎたため、Infinitary が停止しました。",
   "crewmateGuestNoAntigravity": "Antigravity はコマンドをコンピューター上で直接実行しますが、このタスクのコマンドは仮想マシンの中で実行されます。別のモデルを選んでください。",
-  "crewmateGuestNoClaude": "Claude 独自のツールはコンピューター上のファイルを直接読み書きしますが、このタスクのファイルは仮想マシンの中にあります。別のプロバイダーのモデルを選んでください。",
   "crewmateGuestUnsupported": "{computer} では、このタスクのコマンドを実行する仮想マシンを開けません。Apple シリコン搭載の Mac が必要です。タスクをその Mac に移してください。",
   "crewmateGuestUnsupportedHere": "このコンピューターでは、このタスクのコマンドを実行する仮想マシンを開けません。Apple シリコン搭載の Mac が必要です。タスクをその Mac に移してください。",
   "crewmateIdle": "待機中",

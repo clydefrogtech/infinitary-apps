@@ -53,7 +53,6 @@
   "crewmateFold": "plegar",
   "crewmateGitTookTooLong": "Git tardó demasiado en responder, así que Infinitary lo detuvo.",
   "crewmateGuestNoAntigravity": "Antigravity ejecuta sus comandos en la propia computadora, y los comandos de esta tarea se ejecutan en una máquina virtual. Elige otro modelo para ella.",
-  "crewmateGuestNoClaude": "Las herramientas propias de Claude leen y escriben archivos en la propia computadora, y los archivos de esta tarea están en una máquina virtual. Elige para ella un modelo de otro proveedor.",
   "crewmateGuestUnsupported": "{computer} no puede abrir una máquina virtual para los comandos de esta tarea: hace falta una Mac con Apple silicon. Mueve la tarea a una.",
   "crewmateGuestUnsupportedHere": "Esta computadora no puede abrir una máquina virtual para los comandos de esta tarea: hace falta una Mac con Apple silicon. Mueve la tarea a una.",
   "crewmateIdle": "En reposo",

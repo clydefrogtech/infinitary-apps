@@ -51,7 +51,6 @@
   "crewmateFold": "fold",
   "crewmateGitTookTooLong": "Git took too long to answer, so Infinitary stopped it.",
   "crewmateGuestNoAntigravity": "Antigravity runs its commands on the computer itself, and this task’s commands run in a virtual machine. Choose another model for it.",
-  "crewmateGuestNoClaude": "Claude’s own tools read and write files on the computer itself, and this task’s files are in a virtual machine. Choose another provider’s model for it.",
   "crewmateGuestUnsupported": "{computer} cannot open a virtual machine for this task’s commands: that takes a Mac with Apple silicon. Move the task to one.",
   "crewmateGuestUnsupportedHere": "This computer cannot open a virtual machine for this task’s commands: that takes a Mac with Apple silicon. Move the task to one.",
   "crewmateIdle": "Idle",

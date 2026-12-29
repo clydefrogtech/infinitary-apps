@@ -17,7 +17,6 @@ import {
 import { CREW_NEAR_FLOOR_PERCENT } from "@shared/quotaSignals";
 import { isReviewAdvice } from "@shared/reviewAdvice";
 import type { RuleId, WorkShape } from "@shared/routingPolicy";
-import type { RunsIn } from "@shared/runsIn";
 import type { QuotaService } from "../quota/quotaService";
 import type { DecisionStore, RoutingCandidateFact, SelectionFacts } from "../storage/decisionStore";
 import type { SettingsStore } from "../storage/settingsStore";
@@ -237,7 +236,7 @@ export class Router {
       settings: SettingsStore;
       decisions: DecisionStore;
       /** Whether the task's commands run in a container, which some providers' own programs cannot enter. */
-      contained?: (taskId: string) => RunsIn;
+      contained?: (taskId: string) => boolean;
       availableModels: () => PiModelRef[];
       /** Whether this Mac's pool is read, so an empty one is known empty. */
       poolRead?: () => boolean;
@@ -458,12 +457,10 @@ export class Router {
     const reader = shape.unsafe_data_reader === true;
     // Named by the captain, such a model still answers, so that the start
     // refuses it by its name (`refuseUncontained`) and never swaps it.
-    const contained = (options.taskId && this.options.contained?.(options.taskId)) || null;
+    const contained = Boolean(options.taskId && this.options.contained?.(options.taskId));
     const enters = <T extends { provider: string }>(models: T[]): T[] =>
       contained
-        ? models.filter((model) =>
-            providerEntersContainers(servedProviderOf(model.provider), contained),
-          )
+        ? models.filter((model) => providerEntersContainers(servedProviderOf(model.provider)))
         : models;
     const kept = <T extends { provider: string; id: string }>(models: T[]): T[] =>
       models.filter(

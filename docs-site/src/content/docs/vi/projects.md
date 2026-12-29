@@ -172,7 +172,6 @@ Hãy tự cài ứng dụng container và giữ nó chạy trên mỗi máy tín
 Antigravity chạy các lệnh ngay trên máy tính, nên không nhận tác vụ trong dự án như vậy.
 Trên máy Mac có Apple silicon, danh sách còn có máy ảo Linux hoặc macOS trên **Tart**, ứng dụng bạn tự cài. Máy ảo macOS có sẵn Xcode.
 Máy ảo đầu tiên của mỗi máy tính tải hệ thống của nó, thường hàng chục gigabyte, và macOS cho một máy Mac chạy tối đa hai máy ảo macOS cùng lúc.
-Các công cụ riêng của Claude làm việc với tệp trên máy tính, nên Claude không nhận tác vụ trong máy ảo.
 Tác vụ đã bắt đầu vẫn ở nguyên chỗ khi bạn thay đổi mục này.
 
 ## Tập trung vào một dự án {#focus-on-one-project}

@@ -494,7 +494,7 @@ async function buildServices(
     tasks,
     contained: (taskId) => {
       const task = tasks.get(taskId);
-      return task ? runsInOf(task, task.repoId ? repos.get(task.repoId) : undefined) : null;
+      return Boolean(task && runsInOf(task, task.repoId ? repos.get(task.repoId) : undefined));
     },
     // A resume or pick on a computer that runs work narrows its last report once per run of reads.
     readFacts: (read) => tasks.readProjection(read),

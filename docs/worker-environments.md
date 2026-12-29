@@ -131,7 +131,6 @@ The files are the computer's own, in folders the container shares, unless the ta
   The relay needs `perl` or BusyBox's `nc` in the image; an image with neither is refused by name.
 - **The browser** of the task reads loopback as the container's: a page started inside opens, and one on the computer's own loopback does not.
 - **Antigravity** runs its commands itself, so such a project refuses its crewmates by name and routing leaves its models out.
-- **Claude's client** edits files where it runs, and a virtual machine shares no folder, so there it is refused and left out in the same way (`providerEntersContainers`).
 
 ### What it is made from
 
@@ -310,7 +309,7 @@ A change to the container driver also runs it on Apple `container`, after `pnpm 
 INFINITARY_CONTAINER_RUNTIME=container pnpm exec playwright test -c playwright.containers.config.ts
 ```
 
-A change to the Tart driver, or to the app's use of it, runs the journey whose copy is inside the same way with `tart-linux`, on a Mac with Apple silicon that has Tart:
+A change to the Tart driver, or to the app's use of it, runs the two journeys whose copy is inside the same way with `tart-linux`, on a Mac with Apple silicon that has Tart:
 
 ```sh
 INFINITARY_CONTAINER_RUNTIME=tart-linux pnpm exec playwright test -c playwright.containers.config.ts inside-container

@@ -80,8 +80,8 @@ describe("a start whose commands run in a container", () => {
     // Another computer answers for its own runtime, but the provider is known here.
     expect(await refusal("docker", "google-antigravity", undefined)).toMatch(/Antigravity/);
     expect(await refusal("docker", "openai-codex", undefined)).toBeUndefined();
-    // Claude's own file tools reach no file inside a virtual machine.
-    expect(await refusal("tart-linux", "anthropic-claude", undefined)).toMatch(/Claude/);
+    // Claude's own file tools work in there too (INF-18981), so a guest takes its crewmates.
+    expect(await refusal("tart-linux", "anthropic-claude", facts("ready"))).toBeUndefined();
     expect(await refusal("tart-linux", "google-antigravity", undefined)).toMatch(/Antigravity/);
     expect(await refusal("tart-linux", "openai-codex", facts("ready"))).toBeUndefined();
     expect(await refusal("tart-linux", "openai-codex", facts("missing"))).toMatch(/Tart is not/);
