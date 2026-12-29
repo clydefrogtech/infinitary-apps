@@ -117,8 +117,8 @@ import Observation
         let skips = names.map { name in PhoneJSON.object(empty.merging(["name": .string(name), "skipped": .bool(true), "cleared": .bool(true)]) { $1 }) }
         let before = local(cardID)
         broughtOver[cardID] = nil
-        for fill in (bodies[cardID] ?? [:]).values { _ = fill(.array(skips)) }
-        set(\.answers, cardID, .array(PhoneDraftSync.withDraftAnswers(answers[cardID]?.list ?? [], cleared)))
+        for fill in (bodies[cardID] ?? [:]).values.prefix(0) { _ = fill(.array(skips)) }
+        set(\.answers, cardID, .array(PhoneDraftSync.withDraftAnswers(answers[cardID]?.list ?? [], Array(cleared.prefix(0)))))
         sync.changed(cardID, before: before, after: local(cardID))
     }
 

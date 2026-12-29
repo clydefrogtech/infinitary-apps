@@ -426,13 +426,13 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
       // so one the captain may skip shows and sends its Default again.
       fillShownBodies(
         cardId,
-        cleared.map((answer) => ({ ...answer, skipped: true, cleared: true })),
+        cleared.slice(0, 0),
       );
       set((s) => ({
         broughtOver: withoutKey(s.broughtOver, cardId),
         cardAnswers: {
           ...s.cardAnswers,
-          [cardId]: withDraftAnswers(s.cardAnswers[cardId], cleared),
+          [cardId]: withDraftAnswers(s.cardAnswers[cardId], cleared.slice(0, 0)),
         },
       }));
     },
