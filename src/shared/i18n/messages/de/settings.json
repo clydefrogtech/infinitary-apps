@@ -2383,7 +2383,7 @@
   "settingsProjectsRowRunsIn": "Befehle in {runtime}",
   "settingsProjectsRunsIn": "Läuft in",
   "settingsProjectsRunsInContainer": "Lokaler Container",
-  "settingsProjectsRunsInDescription": "Wo die Crewmitglieder ihre Befehle ausführen. In einem Container oder einer virtuellen Maschine erreichen Befehle das Netzwerk sowie die eigene Kopie und die Ordner der Aufgabe, nicht die anderen Dateien des Computers. Die App dafür muss auf jedem Computer, der Aufgaben des Projekts ausführt, installiert sein und laufen, sonst starten sie nicht. Die erste virtuelle Maschine eines Computers lädt ihr System, oft Dutzende Gigabyte. Modelle von Antigravity können in einer virtuellen Maschine nicht arbeiten. Bereits gestartete Aufgaben bleiben, wie sie sind.",
+  "settingsProjectsRunsInDescription": "Wo die Crewmitglieder ihre Befehle ausführen. In einem Container oder einer virtuellen Maschine erreichen Befehle das Netzwerk sowie die eigene Kopie und die Ordner der Aufgabe, nicht die anderen Dateien des Computers. Die App dafür muss auf jedem Computer, der Aufgaben des Projekts ausführt, installiert sein und laufen, sonst starten sie nicht. Die erste virtuelle Maschine eines Computers lädt ihr System, oft Dutzende Gigabyte. Modelle von Antigravity können weder in einem Container noch in einer virtuellen Maschine arbeiten. Bereits gestartete Aufgaben bleiben, wie sie sind.",
   "settingsProjectsRunsInGuest": "Virtuelle Maschine",
   "settingsProjectsRunsInMissing": "nicht installiert",
   "settingsProjectsRunsInNeedsMac": "braucht einen Mac mit Apple Chip",
