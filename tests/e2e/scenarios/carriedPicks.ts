@@ -127,7 +127,6 @@ export const crewCarriedPicks: Scenario =
               title: CREW_TASK_TITLE,
               goal: "Ask the captain which harbour the survey starts in.",
               user_words: CREW_ASKS_PROMPT,
-              constraints: [{ kind: "read-only" }],
             },
           },
         ],
@@ -135,6 +134,7 @@ export const crewCarriedPicks: Scenario =
     }
     if (!body.includes(CREW_ASKS_PROMPT)) return undefined;
     if (hasToolResults) return { text: "Waiting on the captain." };
+    if (latestUserTail.includes("the user chose")) return { text: "Starting the survey there." };
     const again = latestUserTail.includes(CREW_STEER);
     if (!again && calledTool(body, "emit_card")) return undefined;
     const first = body.match(/Card shown: [^(]*\((card-[\w-]+)\)/)?.[1] ?? "missing";
@@ -152,7 +152,6 @@ export const crewCarriedPicks: Scenario =
             actions: ACTIONS,
           },
         },
-        { name: "report", args: { text: "The card asks where the survey starts." } },
       ],
     };
   };
