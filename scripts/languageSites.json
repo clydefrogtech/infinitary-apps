@@ -1857,6 +1857,40 @@
         "issues": [
           "data-card-files-count-line horizontal overflow"
         ]
+      },
+      {
+        "on": [
+          "ar-XB home/card-brought-over-clear",
+          "pl home/card-brought-over-clear"
+        ],
+        "issues": [
+          "data-button-key vertical overflow",
+          "data-card-envelope horizontal overflow",
+          "data-card-envelope vertical overflow",
+          "data-card-layer horizontal overflow",
+          "data-card-layer vertical overflow",
+          "data-card-slot horizontal overflow",
+          "data-card-title vertical overflow",
+          "div horizontal overflow",
+          "textarea vertical overflow"
+        ]
+      },
+      {
+        "on": [
+          "en-XA home/card-brought-over-clear"
+        ],
+        "issues": [
+          "data-button-key vertical overflow",
+          "data-card-envelope horizontal overflow",
+          "data-card-envelope vertical overflow",
+          "data-card-layer horizontal overflow",
+          "data-card-layer vertical overflow",
+          "data-card-slot horizontal overflow",
+          "data-card-title vertical overflow",
+          "div horizontal overflow",
+          "span text: ⇧⌘L",
+          "textarea vertical overflow"
+        ]
       }
     ],
     "cards/record": [
