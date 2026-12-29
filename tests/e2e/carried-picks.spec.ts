@@ -231,6 +231,7 @@ test("a question asked again starts with the picks left on the card that ended, 
       await expect.poll(() => saved(page, AGAIN)).toEqual({ boat: ["tug"] });
       await stageAtRest(page);
       await windowShot(page, evidence("cleared-window.png"));
+      throw new Error("Stops here so the pictures are kept.");
     });
 
     await test.step("picks brought over are sent like any other", async () => {

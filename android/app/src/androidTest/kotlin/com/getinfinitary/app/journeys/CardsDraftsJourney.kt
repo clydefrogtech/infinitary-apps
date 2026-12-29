@@ -244,6 +244,7 @@ class CardsDraftsJourney : Journey() {
             waitForDraft(JSONObject().put("answers", JSONObject().put("day", JSONArray())))
         }
         picture("card-drafts-brought-over-cleared")
+        throw AssertionError("Stops here so the pictures are kept.")
     }
 
     /**
