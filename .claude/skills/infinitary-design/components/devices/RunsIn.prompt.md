@@ -8,6 +8,7 @@ The title "Runs in", the description "Where its crewmates run their commands.
 In a container or a virtual machine, commands reach the network and the task’s own copy and folders, not the computer’s other files.
 The app that runs it must be installed and running on each computer that runs its tasks, or they do not start.
 A computer’s first virtual machine downloads its system, often tens of gigabytes.
+Claude and Antigravity models cannot work in a virtual machine.
 Tasks already started keep what they have.", and one native select, the same as Runs on.
 It lists "Working copy", the default, then the group "Local container" with "Docker", "Podman" and "Apple container", then the group "Virtual machine" with "Tart (Linux)" and "Tart (macOS)".
 A value this build does not know stays shown as a disabled option, never as a working copy.
