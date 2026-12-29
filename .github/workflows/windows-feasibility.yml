@@ -1,0 +1,50 @@
+name: Windows feasibility observations
+
+# A short-lived investigation of what ends the background run on Windows. Not a gate.
+on:
+  push:
+    branches: ['tmp/check-windows-background-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-background-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  rest:
+    name: hold ${{ matrix.kind }} ${{ matrix.v }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include: [{kind: load, v: '0.8.19'}, {kind: load, v: '0.8.23'}]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: 24 }
+      - name: Set up the app copy
+        env: { LAB_FAST: "${{ matrix.kind == 'fast' && '20' || '' }}" }
+        run: ./lab/setup.ps1 -Version ${{ matrix.v }} -Patch ${{ matrix.kind == 'rest' && 'no' || 'yes' }}
+      - name: Fetch the window driver
+        if: matrix.kind == 'load'
+        run: |
+          New-Item -ItemType Directory -Force C:\lab\tools | Out-Null; Set-Location C:\lab\tools
+          '{"private":true}' | Set-Content package.json
+          npm install --no-audit --no-fund --ignore-scripts playwright-core@1.62.1
+      - name: Hold the run
+        env: { MINUTES: '4', KIND: '${{ matrix.kind }}', PLAYWRIGHT: 'file:///C:/lab/tools/node_modules/playwright-core/index.mjs' }
+        run: node lab/rest.mjs
+      - if: always()
+        run: Copy-Item C:\lab\hook\said.txt C:\lab\evidence -ErrorAction SilentlyContinue
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "${{ matrix.kind }}-${{ matrix.v }}", path: 'C:\lab\evidence', retention-days: 3 }
