@@ -416,7 +416,8 @@ The pieces land in a hidden part file, checked against the card's size and sha25
 A save never writes over a file: a file of the same content already under the name is the saved file, and one with other content keeps its name while the save takes `name (2).ext` and on.
 The home reads its own copy from the file's id alone, never from the recorded path, and a copy on a computer that runs work through the file orders (`CardFileReads`, `src/core/files/cardFileReads.ts`; `docs/files.md`, "Files on a card").
 The row reads "saved in Downloads as" the name it took, and the same focused button becomes Open.
-A failed Save shows why in the words of the refusal without the window's transport wrapping (`readableRequest`, `src/preload/readableRequest.ts`).
+A failed Save shows why in the words of the refusal without the window's transport wrapping (`readableRequest`, `src/preload/readableRequest.ts`), and on a named row the refused file's button carries the same words as its note, so a clipped line never hides them.
+A named row's Save that its line clips is out of Tab order, with Show all the next stop; its title lists every file's name.
 The window's host records destinations on this computer and remembers them across restarts; Open passes only the card and file IDs (`inf:cards:open-saved-file`).
 Open uses the system's opener on the recorded path, not the kept copy, so edits open too.
 If the file is gone, Open forgets it and the row says to save again; if the system cannot open the file, the host asks it to select the file in its folder instead.

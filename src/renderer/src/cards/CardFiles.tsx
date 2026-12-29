@@ -1,5 +1,6 @@
 import { fileSizeWords } from "@shared/attachments";
 import type { CardFile, SavedCardFiles } from "@shared/cardFiles";
+import { languageLocale } from "@shared/i18n/current";
 import * as m from "@shared/i18n/messages.generated";
 import { viewableKindOf } from "@shared/viewableFiles";
 import {
@@ -176,23 +177,26 @@ function CardFileList({
           fileRefusal={named ? pressedRefusal : undefined}
           fileSaves={
             named
-              ? files.map((file) => {
-                  const entry = saved?.files.find(({ id }) => id === file.id);
-                  return (
-                    <CardFileNamedSave
-                      key={file.id}
-                      file={file}
-                      saved={entry}
-                      saving={pending?.id === file.id && pending.saving}
-                      busy={busy}
-                      refused={!!notices[file.id]}
-                      onPress={() => {
-                        setPressed(file.id);
-                        void act(file.id, !!entry, entry?.savedAs ?? file.name);
-                      }}
-                    />
-                  );
-                })
+              ? (clipped) =>
+                  files.map((file) => {
+                    const entry = saved?.files.find(({ id }) => id === file.id);
+                    return (
+                      <CardFileNamedSave
+                        key={file.id}
+                        file={file}
+                        saved={entry}
+                        saving={pending?.id === file.id && pending.saving}
+                        busy={busy}
+                        refusal={notices[file.id]}
+                        // A Save the row clips is out of Tab order; Show all is the next stop.
+                        tabIndex={clipped.has(file.id) ? -1 : undefined}
+                        onPress={() => {
+                          setPressed(file.id);
+                          void act(file.id, !!entry, entry?.savedAs ?? file.name);
+                        }}
+                      />
+                    );
+                  })
               : undefined
           }
           open={open}
@@ -359,8 +363,8 @@ export function CardFilesCount({
   fileLine?: string | undefined;
   /** Why the named row's last pressed file Save did not save it. */
   fileRefusal?: string | undefined;
-  /** Each file's own Save, on the named row. */
-  fileSaves?: ReactNode;
+  /** Each file's own Save, on the named row; `clipped` holds the Saves the row does not show whole. */
+  fileSaves?: (clipped: ReadonlySet<string>) => ReactNode;
   onToggle?: () => void;
   onPress: () => void;
 }) {
@@ -380,6 +384,30 @@ export function CardFilesCount({
         })
       : null);
   const line = problem || (saved ? cardFilesSavedAllWords(saved.savedAs) : null);
+  const lineRef = useRef<HTMLSpanElement>(null);
+  const [clipped, setClipped] = useState<ReadonlySet<string>>(() => new Set());
+  const namesKey = named ? files.map((file) => file.id).join("\n") : "";
+  useEffect(() => {
+    const room = lineRef.current;
+    if (!room || !namesKey || typeof IntersectionObserver === "undefined") return;
+    // The line clips its names at its own edge, so a Save that is not whole
+    // inside it is not shown; the observer follows scrolls, resizes and new text.
+    const observer = new IntersectionObserver(
+      (entries) =>
+        setClipped((was) => {
+          const next = new Set(was);
+          for (const entry of entries) {
+            const id = (entry.target as HTMLElement).dataset.cardFilesName ?? "";
+            if (entry.intersectionRatio < 1) next.add(id);
+            else next.delete(id);
+          }
+          return next.size === was.size && [...next].every((id) => was.has(id)) ? was : next;
+        }),
+      { root: room, threshold: 1 },
+    );
+    for (const save of room.querySelectorAll("[data-card-files-name]")) observer.observe(save);
+    return () => observer.disconnect();
+  }, [namesKey]);
   return (
     <div
       data-card-files-count=""
@@ -395,7 +423,12 @@ export function CardFilesCount({
       <MicroLabel style={{ flexShrink: 0 }}>{CARD_FILE_WORDS.label}</MicroLabel>
       <span
         data-card-files-count-line=""
-        title={[line ?? fileLine, fileRefusal].filter(Boolean).join(" · ") || undefined}
+        ref={lineRef}
+        title={
+          [line ?? fileLine ?? (named ? fileNameList(files) : undefined), fileRefusal]
+            .filter(Boolean)
+            .join(" · ") || undefined
+        }
         style={{
           flex: 1,
           minWidth: 0,
@@ -416,7 +449,7 @@ export function CardFilesCount({
           <>
             {" · "}
             <span data-card-files-names="" style={{ fontFamily: "var(--font-mono)" }}>
-              {fileSaves}
+              {fileSaves(clipped)}
             </span>
           </>
         )}
@@ -462,29 +495,33 @@ function CardFileNamedSave({
   saved,
   saving,
   busy,
-  refused,
+  refusal,
+  tabIndex,
   onPress,
 }: {
   file: CardFile;
   saved: SavedCardFiles["files"][number] | undefined;
   saving: boolean;
   busy: boolean;
-  refused: boolean;
+  /** Why this file's last Save was refused: its note, so the reason reads on the button itself. */
+  refusal: string | undefined;
+  tabIndex?: number;
   onPress: () => void;
 }) {
   return (
     <Button
       variant="secondary"
       size="sm"
+      tabIndex={tabIndex}
       data-card-files-name={file.id}
-      data-card-file-state={saving ? "saving" : saved ? "saved" : refused ? "refused" : "idle"}
+      data-card-file-state={saving ? "saving" : saved ? "saved" : refusal ? "refused" : "idle"}
       aria-label={saved ? cardFileOpenNamedWords(saved.savedAs) : cardFileSaveNamedWords(file.name)}
       note={
         saved
           ? saved.folder
             ? cardFileInFolderWords(saved.folder)
             : cardFileSavedWords(saved.savedAs)
-          : m.uiPictureViewerSaveToDownloads()
+          : refusal || m.uiPictureViewerSaveToDownloads()
       }
       // Off, not disabled, while it saves: it keeps the focus a key press gave it.
       off={busy}
@@ -517,6 +554,13 @@ function CardFileNamedSave({
     >
       {saving ? CARD_FILE_WORDS.saving : file.name}
     </Button>
+  );
+}
+
+/** The files' names as one list in the app's language: `a, b, c` in English. */
+function fileNameList(files: readonly CardFile[]): string {
+  return new Intl.ListFormat(languageLocale(), { type: "unit", style: "short" }).format(
+    files.map((file) => file.name),
   );
 }
 

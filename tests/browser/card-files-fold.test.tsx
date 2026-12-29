@@ -263,5 +263,32 @@ test("a note's sixteen files fold to three rows and a counting row; Show all, Sh
   await expect
     .poll(() => bridge.requests("inf:cards:open-saved-file").at(-1))
     .toEqual([card.id, secondId]);
+  // Section: a row whose names overflow its line takes the Saves it clips out of Tab order; its title lists every name.
+  const every = card.files ?? [];
+  bridge.push("inf:cards", [{ ...revised, files: every, body: `<p>${PARAGRAPH}</p>`.repeat(8) }]);
+  await expect.poll(() => names().length).toBe(every.length);
+  const overflowing = shown("[data-card-files-count-line]") as HTMLElement;
+  await expect
+    .poll(() => names().filter((each) => each.tabIndex === -1).length)
+    .toBeGreaterThan(0);
+  const roomNow = overflowing.getBoundingClientRect();
+  for (const each of names()) {
+    const at = each.getBoundingClientRect();
+    const whole = at.left >= roomNow.left - 0.5 && at.right <= roomNow.right + 0.5;
+    expect(each.tabIndex === -1).toBe(!whole);
+  }
+  expect(overflowing.title).toContain(every.at(-1)?.name ?? "");
+
+  // Section: a refused Save says why on its own button, and the reason still reads after the names.
+  const refusal = "The Downloads folder is full";
+  bridge.answer("inf:cards:save-file", () => {
+    throw new Error(refusal);
+  });
+  const refused = names()[0] as HTMLButtonElement;
+  refused.focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => refused.getAttribute("data-card-file-state")).toBe("refused");
+  expect(refused.getAttribute("aria-description")).toBe(refusal);
+  expect(overflowing.textContent).toContain(refusal);
   expect([...new Set(bridge.unanswered)]).toEqual([]);
 });
