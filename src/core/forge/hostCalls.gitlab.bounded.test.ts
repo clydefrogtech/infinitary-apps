@@ -144,9 +144,12 @@ async function run(order: Event[]): Promise<string | undefined> {
 }
 
 it("counts every computer's calls on both of GitLab's limits, and holds tasks at nine tenths of either, in every order of ten events", async () => {
-  for (let index = 0; index < ORDERS; index++) {
-    const broken = await run(orderOf(index));
-    if (broken) expect.fail(broken);
+  let runs = 0;
+  let broken: string | undefined;
+  for (let index = 0; index < ORDERS && !broken; index++) {
+    broken = await run(orderOf(index));
+    runs += 1;
   }
-  expect(ORDERS).toBe(59_049);
+  expect(broken).toBeUndefined();
+  expect(runs).toBe(59_049);
 });

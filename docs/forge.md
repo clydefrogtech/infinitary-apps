@@ -1248,7 +1248,9 @@ A task has no fixed number of calls: how many it may make follows how many the s
   GitLab keeps one window per limit,
   ending at the earliest reset an answer named in it,
   since a rule that conceals its reset names it a whole period after each answer;
-  a window no answer named the end of ends one period after the app opened it.
+  a window no answer named the end of ends at the limit's next whole period where its newest named reset fell on one, as a clock-aligned rule's does,
+  else one period after the app opened it,
+  so on a rule whose window starts at its first call the app's hour can still slide later than the host's after a stretch with no answers.
   Calls another computer makes after the app's last answer in a minute are counted on the hour only once the hour is named again,
   and the app learns the hour's limit only once an answer names it, near the end of the first hour after it starts.
   A GitLab server whose limits count different calls, such as separate files limits, is counted as if they counted the same, which can hold calls sooner than needed, never later.

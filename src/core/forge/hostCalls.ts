@@ -244,7 +244,20 @@ type Known = {
   periodMs: number;
   /** What the newest round cost of it when its last window ended. */
   cost: number;
+  /** Whether its newest named reset fell on a whole period, as a clock-aligned rule's does. */
+  aligned: boolean;
 };
+
+/**
+ * Where a window of a known limit that no answer named the end of ends. GitLab
+ * names its hour only once under about 100 of it are left, so a window
+ * reckoned from the app's own clock would slide later than a clock-aligned
+ * rule's after every stretch with no answers; such a rule's ends at its next
+ * whole period, a rule that starts at its first call's one period on.
+ */
+function endOf({ periodMs, aligned }: Known, now: number): number {
+  return aligned ? (Math.floor(now / periodMs) + 1) * periodMs : now + periodMs;
+}
 
 type SignInCalls = {
   windows: Map<string, Window>;
@@ -471,10 +484,19 @@ export class HostCalls {
     const calls = this.current(signIn, now);
     const open = new Set([...calls.windows.values()].map((window) => window.resource));
     // A known limit whose next window no answer opened yet starts empty, at the last round's cost.
-    const waiting = [...calls.known].flatMap(([resource, { limit, periodMs, cost }]) =>
-      open.has(resource) || cost === 0
+    const waiting = [...calls.known].flatMap(([resource, known]) =>
+      open.has(resource) || known.cost === 0
         ? []
-        : [{ limit, most: limit, used: 0, cost, othersRate: 0, resetAt: now + periodMs }],
+        : [
+            {
+              limit: known.limit,
+              most: known.limit,
+              used: 0,
+              cost: known.cost,
+              othersRate: 0,
+              resetAt: endOf(known, now),
+            },
+          ],
     );
     return [...calls.windows.values()]
       .flatMap((window) => {
@@ -508,7 +530,13 @@ export class HostCalls {
     const limit = said.atLeast && known ? known.limit : said.limit;
     const periodMs = said.periodMs ?? known?.periodMs;
     if (said.together && periodMs !== undefined)
-      calls.known.set(said.resource, { limit, periodMs, cost: known?.cost ?? 0 });
+      calls.known.set(said.resource, {
+        limit,
+        periodMs,
+        cost: known?.cost ?? 0,
+        aligned:
+          said.resetAt === undefined ? (known?.aligned ?? false) : said.resetAt % periodMs === 0,
+      });
     const key = keyOf(calls, said);
     const window =
       calls.windows.get(key) ??
@@ -552,7 +580,7 @@ export class HostCalls {
         this.opened(calls, resource, {
           resource,
           limit: other.limit,
-          resetAt: now + other.periodMs,
+          resetAt: endOf(other, now),
           hourly: false,
           named: false,
         });

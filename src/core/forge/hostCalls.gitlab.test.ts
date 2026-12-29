@@ -137,7 +137,10 @@ function computer(host: ReturnType<typeof gitlabCom>, now: () => number) {
   };
 }
 
-async function run(windows: Windows, computers: number, hours: number) {
+/** Stretches, in seconds from the start, in which no computer calls, as when every computer on the sign-in sleeps. */
+type Quiet = { from: number; to: number }[];
+
+async function run(windows: Windows, computers: number, hours: number, quiet: Quiet = []) {
   let now = START;
   const host = gitlabCom(windows, () => now);
   const apps = Array.from({ length: computers }, () => computer(host, () => now));
@@ -147,6 +150,7 @@ async function run(windows: Windows, computers: number, hours: number) {
     // Every hour after the first: by then the app has heard the hour's limit named.
     if (second === 3600) refusedBefore = host.refused();
     if (second % 60 === 0) for (let call = 0; call < DEPLOY_CALLS; call++) host.call();
+    if (quiet.some(({ from, to }) => second >= from && second < to)) continue;
     for (const [index, app] of apps.entries()) {
       // Each computer's rest clock looks every 30 seconds, at its own moment.
       if (second % 30 === (index * 7) % 30) await app.look();
@@ -182,6 +186,22 @@ describe.each(["aligned", "from the first call"] as const)("GitLab.com's windows
     120_000,
   );
 });
+
+it("keeps the hour's room for a deploy after a quiet stretch across GitLab's clock hour", async () => {
+  // GitLab names the hour only once fewer than about 100 of it are left, so after a quiet stretch
+  // the app's own reckoning of the hour must keep to GitLab's clock-aligned hours. Here the
+  // computer wakes for five seconds at ten past the hour, then sleeps until the next hour begins.
+  const quiet = [
+    { from: 3600 + 50 * 60, to: 2 * 3600 + 10 * 60 },
+    { from: 2 * 3600 + 10 * 60 + 5, to: 3 * 3600 },
+  ];
+  const { host, refusedAfterFirstHour } = await run("aligned", 1, 4, quiet);
+  expect(refusedAfterFirstHour).toBe(0);
+  for (const { from, count } of host.highest("sustained_traffic_per_user_free_plan").slice(1))
+    expect(count, `the hour from ${new Date(from).toISOString()}`).toBeLessThanOrEqual(
+      4500 + 60 * DEPLOY_CALLS,
+    );
+}, 120_000);
 
 it("keeps the limit GitLab named before once an answer is past it, where it names only the count", async () => {
   let now = START;
