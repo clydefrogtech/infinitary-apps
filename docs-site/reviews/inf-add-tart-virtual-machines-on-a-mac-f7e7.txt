@@ -20,3 +20,14 @@ reviewed zh-hans/projects.md #working-copies read=100370a07d36ae79 lines=229e22a
 reviewed zh-hans/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b
 reviewed zh-hant/projects.md #working-copies read=100370a07d36ae79 lines=229e22a9,f0dab157,a877149b
 reviewed zh-hant/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b
+reviewed ar/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed de/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed es/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed fr/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed ja/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed ko/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed pt-br/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed ru/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed vi/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed zh-hans/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
+reviewed zh-hant/secrets.md #allow-a-use read=b0812114ab29581a lines=e0611d79,ab99f44b,f4e39f3a,3d38cf30
