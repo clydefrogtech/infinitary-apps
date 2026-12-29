@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerDriver, OWNER } from "../../worker-environments/drivers/container/driver.ts";
@@ -143,6 +143,27 @@ describe.skipIf(process.platform === "win32")("the Tart driver", () => {
       version(now);
       expect(await claims(), now).toEqual({ egress: ["none", "open"], pauses: true });
     }
+  });
+
+  // INF-18978's review: "a task whose only copy is inside cannot open or close" once such a machine reads as ready.
+  it("tells a stopped machine from a ready one after a driver that ended while it first booted", async () => {
+    const records = join(root, "records");
+    const running = () =>
+      machines().some(
+        (one) => readFileSync(join(root, "machines", one, "state"), "utf8") === "running\n",
+      );
+    const ends = new Tart(records, OWNER, () => {
+      if (running()) throw new Error("this driver has ended");
+      return process.env;
+    });
+    const cut = new ContainerDriver(ends, new FileLedger(records));
+    await expect(cut.create("one", spec("mine"))).rejects.toThrow("this driver has ended");
+    expect(running()).toBe(true);
+    expect(await driver.create("one", spec("mine"))).toMatchObject({ state: "ready" });
+    // The computer restarts.
+    for (const one of machines()) writeFileSync(join(root, "machines", one, "state"), "stopped\n");
+    expect(await driver.get("one")).toMatchObject({ state: "stopped" });
+    expect(await driver.start("one", "mine")).toMatchObject({ state: "ready" });
   });
 
   it("refuses an image of another system than was asked, and leaves nothing of it", async () => {

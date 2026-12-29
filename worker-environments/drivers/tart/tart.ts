@@ -337,7 +337,6 @@ export class Tart implements Runtime {
       // Tart writes on to it, and nobody reads that.
       await rm(said, { force: true });
     }
-    await this.#write(handle, "started", "");
   }
 
   /** Waits until the guest runs a command. `over` says that the process this driver started for it has ended. */
@@ -356,6 +355,8 @@ export class Tart implements Runtime {
 
   async prepare(handle: string, path: string): Promise<void> {
     await this.#answers(await this.#machine(handle));
+    // Here and not at start: a driver can end while its machine boots, and the next finds it running.
+    await this.#write(handle, "started", "");
     await this.#setClock(handle);
     const { code, stdout, stderr } = await this.run(handle, PREPARE, [path]);
     if (code !== 0) throw refused("workspace.path", lastLine(stderr) || "it cannot be made");
