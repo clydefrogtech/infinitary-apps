@@ -7,3 +7,5 @@
   Without it the answer names the three container apps alone, since an asker from before this change reads no other name.
 - The home sends the order that argument only to a computer with this change, and marks no virtual machine for one without it.
 - The required programs of a placement reading may name `container-runtime.tart-linux` or `container-runtime.tart-macos`; an older computer finds no program of that name, and answers so.
+- The `environment` in the facts of an `inf:work:secret-use` check or inject, and of a bring's keys, may carry the optional `guest`, `true` for a virtual machine, and the home's card then calls it one.
+  A home from before this change refuses the field, and never meets it, since it places no task in a virtual machine.

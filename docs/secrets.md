@@ -1260,7 +1260,11 @@ as a program of the same user is not on the computer:
 it can read the process's variables,
 and it can change a file between the last comparison and the start.
 
-The environment is one of the run's bound facts (`RecipientFacts.environment`): its name, and its `provider` when its machine is not one of the person's computers, as its driver says in its facts.
+The environment is one of the run's bound facts (`RecipientFacts.environment`):
+its name,
+`guest` when it is a virtual machine,
+and its `provider` when its machine is not one of the person's computers,
+as its driver says in its facts.
 So a decision saved for a run on the computer never covers the same run in an environment, and the card says where the run starts.
 
 **In a local container or virtual machine** the value stays on the person's computers, and every saved decision applies as for any other run.
