@@ -181,10 +181,12 @@ describe.skipIf(process.platform === "win32")("the Tart driver", () => {
     async (verb) => {
       await driver.create("one", spec("mine"));
       const questions = new Questions();
-      const asking = new Tart(join(root, "records"), OWNER, () => process.env, questions);
+      const records = join(root, "records");
+      const tart = new Tart(records, OWNER, () => process.env, questions);
+      const asking = new ContainerDriver(tart, new FileLedger(records));
       const said = join(root, `silent-${verb}`);
       writeFileSync(said, "");
-      const answer = refusal(verb === "--version" ? asking.host() : asking.list("", "mine"));
+      const answer = refusal(verb === "--version" ? tart.host() : asking.list("mine"));
       const asked = () => Number(readFileSync(said, "utf8"));
       await vi.waitFor(() => expect(asked()).toBeGreaterThan(0), { timeout: 10_000 });
       const program = asked();
