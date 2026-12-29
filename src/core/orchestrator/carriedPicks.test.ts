@@ -9,7 +9,7 @@
  */
 import { broughtOverCleared } from "@shared/cardDrafts";
 import type { FrameAnswer } from "@shared/plugins/bridge";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   endTurn,
   fakeCrewmate,
@@ -223,6 +223,8 @@ describe("a question its crewmate asks again after withdrawing the card", () => 
 
   it("reads to its author exactly as a card nobody had picked on", async () => {
     const told = async (picked: boolean) => {
+      // A prompt names the minute its task was filed, so both histories start at one time.
+      vi.setSystemTime(Date.UTC(2026, 11, 1, 17));
       const h = await survey();
       const first = await h.ask("first", radio("day", DAYS));
       if (picked) h.enter(first.id, [FRIDAY]);
