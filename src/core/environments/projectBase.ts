@@ -14,8 +14,17 @@ const GUEST_IMAGES = {
   macos: "ghcr.io/cirruslabs/macos-tahoe-xcode:latest",
 } as const;
 
-/** An image a registry serves. A name with no host would be a machine on the person's own Mac. */
-const SERVED = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/[\w.-]+)+([:@][\w.:-]+)*$/i;
+/**
+ * An image a registry serves, by Tart's own grammar for one (its Reference.g4)
+ * or stricter. Tart opens any other name as a machine in the person's own
+ * folder, and follows a `..` in it.
+ */
+const PART = "[a-z0-9]+(?:[._-][a-z0-9]+)*";
+const HOST = "[a-z0-9]+(?:-[a-z0-9]+)*";
+const SERVED = new RegExp(
+  `^${HOST}(?:\\.${HOST})+(?::\\d+)?(?:/${PART})+(?::${PART}|@sha256:[a-f0-9]{64})?$`,
+  "i",
+);
 
 const FILES = [".devcontainer/devcontainer.json", ".devcontainer.json"];
 
