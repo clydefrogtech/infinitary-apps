@@ -320,6 +320,7 @@ function carrying(db: ReturnType<typeof openInMemoryDatabase>, open: readonly Ca
     raise(up: Card) {
       const found = carried.find(up);
       db.transaction(() => {
+        if (ended.get(up.id)) store.reopen(up.id);
         store.upsert(up);
         if (up.author === "firstmate") carried.give(up, found);
         else carried.open(up, found);

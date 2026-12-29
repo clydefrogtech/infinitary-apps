@@ -1,6 +1,6 @@
 import type { FrameAnswer } from "@shared/plugins/bridge";
 import { expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import { fakeBridge } from "./bridge";
 import { seededHome, subscribed } from "./freshHome";
 import { bodyDrawn, inCardBody, stageAtRest } from "./stack";
@@ -47,11 +47,9 @@ test("the Clear key empties an answer brought over at once while the caret stand
   const line = () => document.querySelector("[data-card-brought-over]");
   await expect.poll(line).not.toBeNull();
 
-  const mac = navigator.platform.toLowerCase().includes("mac");
   await frame.getByRole("textbox").click();
-  await userEvent.keyboard(
-    mac ? "{Meta>}{Alt>}z{/Alt}{/Meta}" : "{Control>}{Alt>}z{/Alt}{/Control}",
-  );
+  // The key as the main process sends it on, which moves the caret nowhere.
+  bridge.push("inf:keyboard:command", { command: "cards.clear-brought-over" });
   await expect.poll(line).toBeNull();
   await expect.poll(answered).toEqual({ picked: false, words: "" });
   await expect
