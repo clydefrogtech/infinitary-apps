@@ -1,0 +1,213 @@
+import { describe, expect, it } from "vitest";
+import { WatchGate } from "../orchestrator/watchGate";
+import { CallsHeld, forRound, HostCalls } from "./hostCalls";
+
+/**
+ * GitLab.com's two limits on one sign-in, as they held the app's GitLab
+ * sign-in past its minute limit for a whole day (Dec 29, 2026: 104 to 129 of
+ * 100 a minute, every hour; docs/forge.md, "Sharing the calls that are
+ * left"): the app's calls stay under the minute's limit and the hour's, leave
+ * room for calls made outside the app, such as a deploy from a crewmate's
+ * shell, and count every computer on the sign-in.
+ *
+ * The host stands in for GitLab.com by its own code: a Free user's API calls
+ * count on a burst limit of 100 a minute and a sustained limit of 5,000 an
+ * hour, and each answer names only the limit with the fewest calls left
+ * (`Gitlab::Middleware::RackAttackHeaders`), with `RateLimit-Limit` scaled to
+ * a minute and rounded up (`RequestThrottleData#rounded_limit`). Its windows
+ * are either clock-aligned (Rack::Attack) or begin at their first call
+ * (Labkit), and each answer names its window's end.
+ */
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const SIGN_IN = "gitlab.com";
+const BASE = "https://gitlab.com/api/v4";
+/** One task calling as fast as it is let: four calls a second. */
+const TASK_CALLS_A_SECOND = 4;
+/** A watch round reads this many times, and each computer looks every 30 seconds. */
+const ROUND_COST = 25;
+/** A deploy in a crewmate's shell calls this many times at the start of each minute, outside the app. */
+const DEPLOY_CALLS = 5;
+const START = Date.parse("2026-12-29T00:00:00Z");
+
+type Throttle = { name: string; limit: number; period: number; count: number; startedAt: number };
+type Windows = "aligned" | "from the first call";
+
+function gitlabCom(windows: Windows, now: () => number) {
+  const throttles: Throttle[] = [
+    {
+      name: "burst_traffic_per_user_free_plan",
+      limit: 100,
+      period: MINUTE,
+      count: 0,
+      startedAt: 0,
+    },
+    {
+      name: "sustained_traffic_per_user_free_plan",
+      limit: 5000,
+      period: HOUR,
+      count: 0,
+      startedAt: 0,
+    },
+  ];
+  /** The highest count each window of each limit reached, by the window's start. */
+  const highest = new Map<string, number>();
+  let refused = 0;
+  const call = (): Headers => {
+    const at = now();
+    for (const throttle of throttles) {
+      const begins =
+        windows === "aligned"
+          ? Math.floor(at / throttle.period) * throttle.period
+          : at >= throttle.startedAt + throttle.period
+            ? at
+            : throttle.startedAt;
+      if (begins !== throttle.startedAt) Object.assign(throttle, { startedAt: begins, count: 0 });
+      throttle.count += 1;
+      const key = `${throttle.name} ${begins}`;
+      highest.set(key, Math.max(highest.get(key) ?? 0, throttle.count));
+    }
+    if (throttles.some((throttle) => throttle.count > throttle.limit)) refused += 1;
+    const named = throttles.reduce((fewest, throttle) =>
+      throttle.limit - throttle.count < fewest.limit - fewest.count ? throttle : fewest,
+    );
+    const resetAt = named.startedAt + named.period;
+    return new Headers({
+      "RateLimit-Name": named.name,
+      "RateLimit-Limit": String(Math.ceil((named.limit * MINUTE) / named.period)),
+      "RateLimit-Observed": String(named.count),
+      "RateLimit-Remaining": String(Math.max(0, named.limit - named.count)),
+      "RateLimit-Reset": String(Math.floor(resetAt / SECOND)),
+    });
+  };
+  return {
+    call,
+    refused: () => refused,
+    /** Each window's highest count of the named limit, oldest first. */
+    highest: (name: string) =>
+      [...highest]
+        .filter(([key]) => key.startsWith(`${name} `))
+        .map(([key, count]) => ({
+          from: Number(key.split(" ")[1]),
+          count,
+        })),
+  };
+}
+
+/** One computer's app on the sign-in: its share of calls, its watch rounds and one task. */
+function computer(host: ReturnType<typeof gitlabCom>, now: () => number) {
+  const calls = new HostCalls({ now, log: () => {} });
+  const gate = new WatchGate(calls);
+  const send = calls.hearing(
+    "gitlab",
+    () => SIGN_IN,
+    BASE,
+    (async () => new Response("[]", { headers: host.call() })) as typeof fetch,
+  );
+  const share = calls.share(() => SIGN_IN);
+  let rounds = 0;
+  return {
+    rounds: () => rounds,
+    async look() {
+      if (!gate.joinsRound(SIGN_IN, now())) return;
+      rounds += 1;
+      for (let read = 0; read < ROUND_COST; read++)
+        await forRound(() => send(`${BASE}/projects/7/pipelines?ref=main`));
+    },
+    async task() {
+      for (let call = 0; call < TASK_CALLS_A_SECOND; call++) {
+        let ended: () => void;
+        try {
+          ended = share.admit({
+            caller: "task-1",
+            method: "GET",
+            path: "/projects/7/merge_requests/1",
+            place: "GitLab",
+          });
+        } catch (caught) {
+          if (caught instanceof CallsHeld) return;
+          throw caught;
+        }
+        await send(`${BASE}/projects/7/merge_requests/1`);
+        ended();
+      }
+    },
+  };
+}
+
+async function run(windows: Windows, computers: number, hours: number) {
+  let now = START;
+  const host = gitlabCom(windows, () => now);
+  const apps = Array.from({ length: computers }, () => computer(host, () => now));
+  let refusedBefore = 0;
+  for (let second = 0; second < hours * 3600; second++) {
+    now = START + second * SECOND;
+    // Every hour after the first: by then the app has heard the hour's limit named.
+    if (second === 3600) refusedBefore = host.refused();
+    if (second % 60 === 0) for (let call = 0; call < DEPLOY_CALLS; call++) host.call();
+    for (const [index, app] of apps.entries()) {
+      // Each computer's rest clock looks every 30 seconds, at its own moment.
+      if (second % 30 === (index * 7) % 30) await app.look();
+      await app.task();
+    }
+  }
+  return { host, apps, refusedAfterFirstHour: host.refused() - refusedBefore };
+}
+
+describe.each(["aligned", "from the first call"] as const)("GitLab.com's windows %s", (windows) => {
+  it.each([1, 2])(
+    "keeps %d computer(s) on one sign-in under the minute's limit and the hour's, with room for a deploy",
+    async (computers) => {
+      const { host, apps, refusedAfterFirstHour } = await run(windows, computers, 3);
+      const minutes = host.highest("burst_traffic_per_user_free_plan");
+      const hours = host.highest("sustained_traffic_per_user_free_plan");
+      // No minute passes GitLab's 100, the deploy's own five calls included. The first is left
+      // out: computers that start in the same second each send a first round before any round's
+      // cost is known.
+      for (const { from, count } of minutes.slice(1))
+        expect(count, `the minute from ${new Date(from).toISOString()}`).toBeLessThanOrEqual(100);
+      // From the second hour nobody is refused, the deploy included: the app's own calls leave
+      // the hour's last tenth, 500 calls, to calls made outside it, such as the deploy's 300.
+      expect(refusedAfterFirstHour).toBe(0);
+      for (const { count } of hours.slice(1)) {
+        expect(count).toBeLessThanOrEqual(4500 + 60 * DEPLOY_CALLS);
+        // Nor does it starve itself: the hour is used to at least four fifths.
+        expect(count).toBeGreaterThanOrEqual(4000);
+      }
+      // The watches go on: a round at least every ten minutes on each computer.
+      for (const app of apps) expect(app.rounds()).toBeGreaterThanOrEqual(3 * 6);
+    },
+    120_000,
+  );
+});
+
+it("keeps the limit GitLab named before once an answer is past it, where it names only the count", async () => {
+  let now = START;
+  const calls = new HostCalls({ now: () => now, log: () => {} });
+  const minute = (observed: number) =>
+    new Headers({
+      "RateLimit-Name": "burst_traffic_per_user_free_plan",
+      "RateLimit-Limit": "100",
+      "RateLimit-Observed": String(observed),
+      "RateLimit-Remaining": String(Math.max(0, 100 - observed)),
+      "RateLimit-Reset": String((START + MINUTE) / SECOND),
+    });
+  let headers = minute(50);
+  const send = calls.hearing(
+    "gitlab",
+    () => SIGN_IN,
+    BASE,
+    (async () => new Response("[]", { headers })) as typeof fetch,
+  );
+  await send(`${BASE}/projects/7`);
+  now += SECOND;
+  headers = minute(121);
+  await send(`${BASE}/projects/7`);
+  const share = calls.share(() => SIGN_IN);
+  expect(share.left("GET", "/projects/7")).toBe(0);
+  expect(() =>
+    share.admit({ caller: "task-1", method: "GET", path: "/projects/7", place: "GitLab" }),
+  ).toThrow("121 of the 100 calls");
+});

@@ -1232,7 +1232,26 @@ A task has no fixed number of calls: how many it may make follows how many the s
   On GitLab the count is its minute or a server's period, and on Bitbucket its hour, each with four fifths of the whole limit.
 - **Each host.**
   GitLab counts by the minute, or by the period a server's administrator set, and is shared within it.
-  Its `RateLimit-Limit` is scaled to a minute whatever the period, so the limit is the calls observed and remaining together (`gitlabLimitIn`).
+  Its `RateLimit-Limit` is scaled to a minute whatever the period, so the limit is the calls observed and remaining together (`gitlabLimitIn`),
+  and the period is a minute times that limit over `RateLimit-Limit`, rounded up to whole minutes where they fit (`gitlabPeriodIn`).
+  GitLab.com keeps two limits on the same calls, 100 a minute and 5,000 an hour on a Free account,
+  and each answer names only the one with the fewest calls left (`Gitlab::Middleware::RackAttackHeaders`),
+  so the hour is named only once under about 100 of it are left.
+  The app keeps every GitLab limit it has heard named on a sign-in for the rest of its run, with its limit and period (`Known`),
+  and counts each answer on all of them:
+  the named one at the host's count,
+  a longer one by as much as the named one rose, since the host's count holds every computer's calls on the sign-in,
+  and a shorter one by the answer alone.
+  A task's call asks every open GitLab window, so it waits once either the minute or the hour is past nine tenths,
+  and a known limit whose next window no answer has opened yet counts as empty.
+  An answer at or past its limit names no calls left, so observed and remaining are only the count: the limit heard before stands.
+  GitLab keeps one window per limit,
+  ending at the earliest reset an answer named in it,
+  since a rule that conceals its reset names it a whole period after each answer;
+  a window no answer named the end of ends one period after the app opened it.
+  Calls another computer makes after the app's last answer in a minute are counted on the hour only once the hour is named again,
+  and the app learns the hour's limit only once an answer names it, near the end of the first hour after it starts.
+  A GitLab server whose limits count different calls, such as separate files limits, is counted as if they counted the same, which can hold calls sooner than needed, never later.
   Bitbucket names the hour's limit and whether under a fifth is left (`X-RateLimit-NearLimit`),
   and neither a count nor a reset:
   the app counts the answers it hears,
@@ -4574,6 +4593,10 @@ decides whether a round begins (`joinsRound`);
   Each limit a round spends is weighed, and the one with the least room sets the pace.
 - **Each host**:
   a host with no batched read is paced the same.
+  On GitLab every round's read counts on each limit the sign-in's host has named,
+  and a known limit whose next window no answer has opened yet is weighed as empty at the last round's cost there,
+  so a round that would pass GitLab.com's minute waits for the next one.
+  A round dearer than a whole limit fits no window: it goes at the slow pace instead of waiting for a reset.
   Bitbucket names only the hour's limit, so the count is the answers the app hears.
   A host that names no limit gets a round every 30 seconds.
 - **The clock**:

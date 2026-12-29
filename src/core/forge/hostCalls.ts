@@ -31,6 +31,10 @@ import { isReplayed } from "./providers/github/conditionalGets";
  * remembers the count its last answer named. A path not answered yet in the
  * current window goes, and its answer places it.
  *
+ * GitLab names in each answer only the limit with the fewest calls left, on
+ * GitLab.com a minute's or an hour's, both counting the same calls: each limit
+ * it names is kept for the run (`Known`), and a call counts on all of them.
+ *
  * It forgets everything when the app quits; the first answer says how much
  * of the window the whole account has used, other apps included.
  */
@@ -50,6 +54,7 @@ const RATE_MS = 10 * 60 * 1000;
 const RATE_LEAST_MS = 60 * 1000;
 /** Counts heard closer together than this are one reading. */
 const READING_MS = 5000;
+const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 /** GitHub's servers name one window's reset up to a second apart, and two resets this close are one window. */
 const RESET_DRIFT_MS = 2000;
@@ -72,6 +77,12 @@ type Said = {
   hourly: boolean;
   /** The most of the limit a watch round and bulk reading count on; absent, all of it. */
   most?: number;
+  /** How long one of the host's windows for this limit lasts, where the answer says. */
+  periodMs?: number;
+  /** The host named none left, so `limit` is only the count and the limit may be lower. */
+  atLeast?: boolean;
+  /** Every limit this host names counts the same calls, and each answer names only the one with the fewest left. */
+  together?: boolean;
 };
 
 function numberIn(headers: Headers, name: string): number | undefined {
@@ -107,6 +118,22 @@ export function gitlabLimitIn(headers: Headers): number | undefined {
 }
 
 /**
+ * How long GitLab's window for a limit lasts. `RateLimit-Limit` is the limit
+ * scaled to a minute and rounded up, so the period lies between a minute times
+ * the limit over it and a minute times the limit over one less; of those, the
+ * whole minutes an administrator sets come first.
+ */
+export function gitlabPeriodIn(headers: Headers, limit: number): number | undefined {
+  const perMinute = numberIn(headers, "ratelimit-limit");
+  if (!perMinute) return undefined;
+  const least = (MINUTE_MS * limit) / perMinute;
+  const minutes = Math.ceil(least / MINUTE_MS) * MINUTE_MS;
+  return Math.ceil((limit * MINUTE_MS) / minutes) === perMinute
+    ? minutes
+    : Math.ceil(least / 1000) * 1000;
+}
+
+/**
  * GitHub's counts that last a minute, as its rate limit page answers them;
  * every other one lasts an hour.
  */
@@ -139,16 +166,23 @@ const SAID: Record<ChangeRequestKind, (headers: Headers) => Said | undefined> = 
     );
   },
   // GitLab counts by the minute, or by the period a server's administrator set.
+  // GitLab.com keeps a minute's limit and an hour's on the same calls, and names
+  // in each answer only the one with the fewest calls left.
   gitlab: (headers) => {
     const limit = gitlabLimitIn(headers);
     if (limit === undefined) return undefined;
     const used = numberIn(headers, "ratelimit-observed");
+    const atLeast = numberIn(headers, "ratelimit-remaining") === 0;
+    const periodMs = atLeast ? undefined : gitlabPeriodIn(headers, limit);
     return {
       limit,
       ...(used === undefined ? {} : { used }),
       ...resetIn(headers, "ratelimit-reset"),
       resource: headers.get("ratelimit-name") ?? "api",
       hourly: false,
+      together: true,
+      ...(atLeast ? { atLeast } : {}),
+      ...(periodMs === undefined ? {} : { periodMs }),
     };
   },
   // Bitbucket names the hour's limit and whether under a fifth is left, and neither a count nor a reset.
@@ -196,10 +230,27 @@ type Window = {
   runsRead: Map<string, Set<string>>;
   /** The projection passed the ceiling once in this window, so `sent` counts from then. */
   sharing: boolean;
+  /** The host named this window's end; otherwise it is the app's own reckoning from the limit's period. */
+  named: boolean;
+};
+
+/**
+ * A limit a host that names one limit per answer (`Said.together`) named on
+ * this sign-in during the run, kept past its window so the calls named on
+ * another limit still count on it.
+ */
+type Known = {
+  limit: number;
+  periodMs: number;
+  /** What the newest round cost of it when its last window ended. */
+  cost: number;
 };
 
 type SignInCalls = {
   windows: Map<string, Window>;
+  /** Set once the host says every limit it names counts the same calls: each call is then asked of every open window. */
+  together: boolean;
+  known: Map<string, Known>;
   /** Which window each path shape's last answer was counted on, by its key in `windows`. */
   shapes: Map<string, string>;
   /** The highest count of windows shorter than an hour, and all their calls, until their hour ends. */
@@ -377,9 +428,10 @@ export class HostCalls {
         const response = await fetcher(input, init);
         const said = SAID[kind](response.headers);
         const key = said && signIn();
-        const window = said && key ? this.note(key, shapeOf(method, path), said) : undefined;
+        const windows = said && key ? this.note(key, shapeOf(method, path), said) : [];
         // GitHub names its count on a 304 and spends nothing for it.
-        if (window) spend(window, response.status !== 304 && !isReplayed(response));
+        const counted = response.status !== 304 && !isReplayed(response);
+        for (const window of windows) spend(window, counted);
         return response;
       } finally {
         answered?.();
@@ -393,8 +445,16 @@ export class HostCalls {
     return {
       admit: (call) => this.admit(signIn(), call),
       left: (method, path) => {
-        const window = this.windowFor(signIn(), shapeOf(method, path));
-        return window && Math.max(0, window.limit - window.used - window.going);
+        const key = signIn();
+        const lefts = this.windowsFor(key, shapeOf(method, path)).map(
+          (window) => window.limit - window.used - window.going,
+        );
+        const calls = key === undefined ? undefined : this.signIns.get(key);
+        const open = new Set([...(calls?.windows.values() ?? [])].map((window) => window.resource));
+        // A known limit whose next window no answer opened yet has all of it left.
+        for (const [resource, { limit }] of calls?.known ?? [])
+          if (!open.has(resource)) lefts.push(limit);
+        return lefts.length === 0 ? undefined : Math.max(0, Math.min(...lefts));
       },
     };
   }
@@ -408,67 +468,71 @@ export class HostCalls {
   /** The limits the newest rounds spent something of; none where the host names no limit. */
   roundLimits(signIn: string): RoundLimit[] {
     const now = this.now();
-    return [...this.current(signIn, now).windows.values()].flatMap((window) => {
-      const cost = Math.max(window.round.before, window.rounds - window.round.from);
-      if (cost === 0) return [];
-      const { base, over } = rateBase(window, now);
-      const others = window.used - base.used - (window.rounds - base.rounds);
-      return [
-        {
-          limit: window.limit,
-          most: window.most,
-          used: window.used + window.going,
-          cost,
-          othersRate: Math.max(0, others) / over,
-          resetAt: window.resetAt,
-        },
-      ];
-    });
+    const calls = this.current(signIn, now);
+    const open = new Set([...calls.windows.values()].map((window) => window.resource));
+    // A known limit whose next window no answer opened yet starts empty, at the last round's cost.
+    const waiting = [...calls.known].flatMap(([resource, { limit, periodMs, cost }]) =>
+      open.has(resource) || cost === 0
+        ? []
+        : [{ limit, most: limit, used: 0, cost, othersRate: 0, resetAt: now + periodMs }],
+    );
+    return [...calls.windows.values()]
+      .flatMap((window) => {
+        const cost = Math.max(window.round.before, window.rounds - window.round.from);
+        if (cost === 0) return [];
+        const { base, over } = rateBase(window, now);
+        const others = window.used - base.used - (window.rounds - base.rounds);
+        return [
+          {
+            limit: window.limit,
+            most: window.most,
+            used: window.used + window.going,
+            cost,
+            othersRate: Math.max(0, others) / over,
+            resetAt: window.resetAt,
+          },
+        ];
+      })
+      .concat(waiting);
   }
 
-  private note(signIn: string, shape: string, said: Said): Window | undefined {
+  /** The windows one answer counted on, the one it named first. */
+  private note(signIn: string, shape: string, said: Said): Window[] {
     const now = this.now();
     const calls = this.current(signIn, now);
     // An answer that names a window already over says nothing of the one now.
-    if (said.resetAt !== undefined && said.resetAt <= now) return undefined;
+    if (said.resetAt !== undefined && said.resetAt <= now) return [];
+    calls.together ||= said.together === true;
+    const known = calls.known.get(said.resource);
+    // Past its limit an answer names only the count, which a limit heard before corrects.
+    const limit = said.atLeast && known ? known.limit : said.limit;
+    const periodMs = said.periodMs ?? known?.periodMs;
+    if (said.together && periodMs !== undefined)
+      calls.known.set(said.resource, { limit, periodMs, cost: known?.cost ?? 0 });
     const key = keyOf(calls, said);
-    let window = calls.windows.get(key);
-    if (!window) {
-      window = {
+    const window =
+      calls.windows.get(key) ??
+      this.opened(calls, key, {
         resource: said.resource,
-        limit: said.limit,
-        most: said.most ?? said.limit,
+        limit,
         resetAt: said.resetAt ?? now + HOUR_MS,
         hourly: said.hourly,
-        used: 0,
-        rounds: 0,
-        round: { from: 0, before: 0 },
-        readings: [],
-        going: 0,
-        callers: new Map(),
-        tally: emptyTally(),
-        runsRead: new Map(),
-        sharing: false,
-      };
-      calls.windows.set(key, window);
-    }
-    if (said.resetAt !== undefined) window.resetAt = Math.max(window.resetAt, said.resetAt);
-    window.limit = said.limit;
-    window.most = said.most ?? said.limit;
+        named: said.resetAt !== undefined,
+      });
+    if (said.resetAt !== undefined)
+      window.resetAt = !said.together
+        ? Math.max(window.resetAt, said.resetAt)
+        : // A GitLab rule that conceals its reset names it a whole period after each answer: the earliest is the window's.
+          window.named
+          ? Math.min(window.resetAt, said.resetAt)
+          : said.resetAt;
+    window.named ||= said.resetAt !== undefined;
+    window.limit = limit;
+    window.most = said.most ?? limit;
+    const before = window.used;
     const counted = said.used ?? window.used + 1;
     const near = said.near ? Math.ceil(said.limit * 0.8) : 0;
-    window.used = Math.max(window.used, counted, near);
-    const latest = window.readings.at(-1);
-    if (latest && window.readings.length > 1 && now - latest.at < READING_MS)
-      latest.used = window.used;
-    else
-      window.readings.push({
-        at: now,
-        used: window.used,
-        rounds: window.rounds,
-      });
-    // The last reading before the rate's reach stays: the count the rate starts from.
-    while ((window.readings[1]?.at ?? now) <= now - RATE_MS) window.readings.shift();
+    raise(window, Math.max(window.used, counted, near), now);
     calls.shapes.delete(shape);
     calls.shapes.set(shape, key);
     if (calls.shapes.size > SHAPES_KEPT)
@@ -476,6 +540,49 @@ export class HostCalls {
         calls.shapes.delete(oldest);
         break;
       }
+    if (!said.together) return [window];
+    // The host's count of the named limit holds every computer's calls on the sign-in, so a longer
+    // limit, whose window holds this one's, rises by as much; a shorter one by this answer alone.
+    const rose = window.used - before;
+    const counts = [window];
+    for (const [resource, other] of calls.known) {
+      if (resource === said.resource) continue;
+      const into =
+        calls.windows.get(resource) ??
+        this.opened(calls, resource, {
+          resource,
+          limit: other.limit,
+          resetAt: now + other.periodMs,
+          hourly: false,
+          named: false,
+        });
+      const longer = periodMs !== undefined && other.periodMs > periodMs;
+      raise(into, into.used + (longer ? rose : 1), now);
+      counts.push(into);
+    }
+    return counts;
+  }
+
+  /** A new window, whose newest round cost what the limit's last window said. */
+  private opened(
+    calls: SignInCalls,
+    key: string,
+    from: Pick<Window, "resource" | "limit" | "resetAt" | "hourly" | "named">,
+  ): Window {
+    const window: Window = {
+      ...from,
+      most: from.limit,
+      used: 0,
+      rounds: 0,
+      round: { from: 0, before: calls.known.get(from.resource)?.cost ?? 0 },
+      readings: [],
+      going: 0,
+      callers: new Map(),
+      tally: emptyTally(),
+      runsRead: new Map(),
+      sharing: false,
+    };
+    calls.windows.set(key, window);
     return window;
   }
 
@@ -485,19 +592,22 @@ export class HostCalls {
   ): () => void {
     const shape = shapeOf(call.method, call.path);
     const now = this.now();
-    const window = this.windowFor(signIn, shape);
+    const windows = this.windowsFor(signIn, shape);
     if (signIn && call.run && !call.kept) {
       const held = bulkHold(this.current(signIn, now).windows, call.caller, call.run.items);
       if (held) throw new CallsHeld(bulkRefusal(held, call.caller, call.place));
     }
-    if (window) {
-      const headed = headedPast(window, now);
-      window.sharing ||= headed;
+    const headed = windows.map((window) => headedPast(window, now));
+    for (const [index, window] of windows.entries()) {
+      window.sharing ||= headed[index] === true;
+      if (call.kept) continue;
+      const caller = callerIn(window, call.caller, now);
+      if (headed[index] && caller.sent >= shareOf(window, now))
+        throw new CallsHeld(refusal(window, call.place));
+    }
+    for (const window of windows) {
       if (!call.kept) {
-        const caller = callerIn(window, call.caller, now);
-        if (headed && caller.sent >= shareOf(window, now))
-          throw new CallsHeld(refusal(window, call.place));
-        if (window.sharing) caller.sent += 1;
+        if (window.sharing) callerIn(window, call.caller, now).sent += 1;
         runIn(window, call.caller, call.run);
       }
       window.going += 1;
@@ -506,11 +616,10 @@ export class HostCalls {
     return () => {
       if (ended) return;
       ended = true;
-      if (window) window.going -= 1;
-      else if (!call.kept) {
-        // A path's first call is placed by its own answer.
-        const placed = this.windowFor(signIn, shape);
-        if (!placed) return;
+      for (const window of windows) window.going -= 1;
+      if (windows.length > 0 || call.kept) return;
+      // A path's first call is placed by its own answer.
+      for (const placed of this.windowsFor(signIn, shape)) {
         const caller = callerIn(placed, call.caller, this.now());
         if (placed.sharing) caller.sent += 1;
         runIn(placed, call.caller, call.run);
@@ -518,22 +627,33 @@ export class HostCalls {
     };
   }
 
-  private windowFor(signIn: string | undefined, shape: string): Window | undefined {
-    if (!signIn) return undefined;
+  /** The windows a call on this path counts on: on a host whose limits all count each call, every open one. */
+  private windowsFor(signIn: string | undefined, shape: string): Window[] {
+    if (!signIn) return [];
     const calls = this.current(signIn, this.now());
-    return calls.windows.get(calls.shapes.get(shape) ?? "");
+    if (calls.together) return [...calls.windows.values()];
+    const window = calls.windows.get(calls.shapes.get(shape) ?? "");
+    return window ? [window] : [];
   }
 
   /** The sign-in's counts with every window that is over closed and logged. */
   private current(signIn: string, now: number): SignInCalls {
     let calls = this.signIns.get(signIn);
     if (!calls) {
-      calls = { windows: new Map(), shapes: new Map(), hours: new Map() };
+      calls = {
+        windows: new Map(),
+        together: false,
+        known: new Map(),
+        shapes: new Map(),
+        hours: new Map(),
+      };
       this.signIns.set(signIn, calls);
     }
     for (const [key, window] of calls.windows) {
       if (now < window.resetAt) continue;
       calls.windows.delete(key);
+      const known = calls.known.get(window.resource);
+      if (known) known.cost = Math.max(window.round.before, window.rounds - window.round.from);
       if (window.hourly) this.logHour(signIn, window.resource, window.resetAt, window);
       else {
         const { used, limit, rounds, tally } = window;
@@ -571,13 +691,28 @@ export class HostCalls {
   }
 }
 
-/** The key of the window an answer names: one already open whose reset is as good as the same, else its own. */
-function keyOf(calls: SignInCalls, { resource, resetAt }: Said): string {
-  if (resetAt === undefined) return resource;
+/**
+ * The key of the window an answer names: one already open whose reset is as
+ * good as the same, else its own. A host that names one limit per answer keeps
+ * one window per limit: a GitLab rule that conceals its reset names it a whole
+ * period after each answer (`RequestThrottleData`).
+ */
+function keyOf(calls: SignInCalls, { resource, resetAt, together }: Said): string {
+  if (resetAt === undefined || together) return resource;
   for (const [key, window] of calls.windows)
     if (window.resource === resource && Math.abs(window.resetAt - resetAt) <= RESET_DRIFT_MS)
       return key;
   return `${resource} ${resetAt}`;
+}
+
+/** Sets the window's count and keeps it as a reading for the rate. */
+function raise(window: Window, used: number, now: number): void {
+  window.used = used;
+  const latest = window.readings.at(-1);
+  if (latest && window.readings.length > 1 && now - latest.at < READING_MS) latest.used = used;
+  else window.readings.push({ at: now, used, rounds: window.rounds });
+  // The last reading before the rate's reach stays: the count the rate starts from.
+  while ((window.readings[1]?.at ?? now) <= now - RATE_MS) window.readings.shift();
 }
 
 /** One answer heard on the window, for whoever asked; one the host did not count is told apart. */
