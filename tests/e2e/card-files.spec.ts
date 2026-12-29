@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -18,6 +19,7 @@ import {
   cardFileMissingWords,
   cardFileOpenNamedWords,
   cardFileRevealedWords,
+  cardFileSavedHereWords,
   cardFileSavedWords,
   cardFileSaveNamedWords,
   cardFilesMoreWords,
@@ -321,6 +323,13 @@ test("on a long card, one file's own Save saves that file alone into Downloads a
     await focusOn(save, { focusVisible: true });
     await pressKey(save, "Enter");
     await expect(save).toHaveAttribute("data-card-file-state", "saved");
+    // The row reads the saved line where the count was, ahead of the names.
+    const countLine = card.locator("[data-card-files-count-line]");
+    await expect
+      .poll(async () =>
+        ((await countLine.textContent()) ?? "").trimStart().startsWith(cardFileSavedHereWords()),
+      )
+      .toBe(true);
     const made = readdirSync(downloads).filter((name) => !before.has(name));
     expect(made).toEqual([letter.name]);
     expect(sha256(readFileSync(join(downloads, letter.name)))).toBe(sha256(letter.bytes));
@@ -406,6 +415,13 @@ test("on a long card whose sixteen names clip, the clipped Saves leave Tab order
       .toBeGreaterThan(0);
     const line = card.locator("[data-card-files-count-line]");
     await expect(line).toHaveAttribute("title", new RegExp(CARD_FILES_SIXTEEN.at(-1)?.name ?? ""));
+    // Show all and Save all sit beside the clipped Saves and stay Tab stops.
+    const count = card.locator("[data-card-files-count]");
+    for (const name of [CARD_FILE_WORDS.showAll, CARD_FILE_WORDS.saveAll]) {
+      const control = count.getByRole("button", { name, exact: true });
+      await expect(control).toBeVisible();
+      expect(await control.evaluate((el) => (el as HTMLElement).tabIndex)).not.toBe(-1);
+    }
   } finally {
     await launched.close();
   }
@@ -433,10 +449,19 @@ test("on a long card, a file Save refused by the desktop app says so on its butt
       name: cardFileSaveNamedWords(letter.name),
       exact: true,
     });
+    // The first Save creates Downloads, so a fresh home has no folder to make read-only yet.
+    mkdirSync(downloads, { recursive: true });
     chmodSync(downloads, 0o555);
     await focusOn(save, { focusVisible: true });
     await pressKey(save, "Enter");
     await expect(save).toHaveAttribute("data-card-file-state", "refused");
+    // The reason stands in the count's place, ahead of the names, and the refused button carries it as its note.
+    const reason = (await save.getAttribute("aria-description")) ?? "";
+    expect(reason).not.toBe("");
+    const countLine = card.locator("[data-card-files-count-line]");
+    await expect
+      .poll(async () => ((await countLine.textContent()) ?? "").trimStart().startsWith(reason))
+      .toBe(true);
     expect(readdirSync(downloads)).not.toContain(letter.name);
   } finally {
     if (downloads) chmodSync(downloads, 0o755);
