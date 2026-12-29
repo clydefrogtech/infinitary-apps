@@ -146,7 +146,7 @@ export class Tart implements Runtime {
   ) {
     this.#folder = folder;
     this.#ownerLabel = ownerLabel;
-    this.#questions = questions;
+    void questions;
     // Else a clone may delete the person's other images to make room.
     this.#env = () => ({ ...env(), TART_NO_AUTO_PRUNE: "1" });
   }
