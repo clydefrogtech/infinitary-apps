@@ -93,20 +93,20 @@ export class MemoryComputer {
       pause: async (handle) => {
         await step();
         const one = this.#byHandle(handle);
+        saw("pause", handle);
         if (one.paused) return;
         if (!one.running) throw providerFailed("not running", true);
         one.running = false;
         one.paused = true;
-        saw("pause", handle);
       },
       resume: async (handle) => {
         await step();
         const one = this.#byHandle(handle);
+        saw("resume", handle);
         if (one.running) return;
         if (!one.paused) throw providerFailed("not paused", true);
         one.running = true;
         one.paused = false;
-        saw("resume", handle);
       },
       inspect: async (name) => {
         await step();

@@ -69,6 +69,7 @@ export interface Runtime {
   remove(handle: string): Promise<void>;
   /** Makes the workspace folder after each start or resume; absent, one script does it in every container. */
   prepare?(handle: string, path: string): Promise<void>;
+  /** Two calls can arrive at once, so each leaves a machine that is already so as it is. */
   pause?(handle: string): Promise<void>;
   resume?(handle: string): Promise<void>;
 }
