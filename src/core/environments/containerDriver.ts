@@ -42,7 +42,7 @@ const inGuests = (os: "linux" | "macos"): Program => ({
   driver: "tart",
   os,
   size: SIZES[os],
-  runtime: (records) => new Tart(records, OWNER, () => hostEnv()),
+  runtime: (records, questions) => new Tart(records, OWNER, () => hostEnv(), questions),
 });
 
 /** The program and the driver behind each choice of Runs in. Both kinds of guest share Tart's. */

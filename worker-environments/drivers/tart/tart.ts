@@ -12,6 +12,7 @@ import {
   lastLine,
   type NewContainer,
   type Output,
+  type Questions,
   type Runtime,
   type RuntimeEnv,
   type RuntimeHost,
@@ -132,6 +133,7 @@ export class Tart implements Runtime {
   readonly #folder: string;
   readonly #ownerLabel: string;
   readonly #env: RuntimeEnv;
+  readonly #questions: Questions | undefined;
 
   constructor(
     /** The ledger's folder. */
@@ -139,9 +141,12 @@ export class Tart implements Runtime {
     /** The label that says whose a machine is. */
     ownerLabel: string,
     env: RuntimeEnv = () => process.env,
+    /** Ends the program answering `host` or `list`, as `RUNTIMES` says of the containers'. */
+    questions?: Questions,
   ) {
     this.#folder = folder;
     this.#ownerLabel = ownerLabel;
+    this.#questions = questions;
     // Else a clone may delete the person's other images to make room.
     this.#env = () => ({ ...env(), TART_NO_AUTO_PRUNE: "1" });
   }
@@ -150,8 +155,8 @@ export class Tart implements Runtime {
     return call("tart", args, this.#env, undefined, timeout);
   }
 
-  async #must(args: readonly string[]): Promise<string> {
-    const { code, stdout, stderr } = await this.#call(args);
+  async #must(args: readonly string[], questions?: Questions): Promise<string> {
+    const { code, stdout, stderr } = await call("tart", args, this.#env, questions);
     if (code !== 0) throw providerFailed(`tart ${args[0]}: ${lastLine(stderr)}`, true);
     return stdout;
   }
@@ -163,7 +168,7 @@ export class Tart implements Runtime {
   async host(): Promise<RuntimeHost> {
     if (process.platform !== "darwin" || process.arch !== "arm64")
       throw providerFailed("Tart needs a Mac with Apple silicon", false);
-    const pauses = await this.#pauses();
+    const pauses = await this.#pauses(this.#questions);
     return {
       arch: "arm64",
       cpus: availableParallelism(),
@@ -185,8 +190,8 @@ export class Tart implements Runtime {
     };
   }
 
-  async #pauses(): Promise<boolean> {
-    const version = (await this.#must(["--version"])).trim();
+  async #pauses(questions?: Questions): Promise<boolean> {
+    const version = (await this.#must(["--version"], questions)).trim();
     const [major = 0, minor = 0] = version.split(".").map(Number);
     const [first = 0, second = 0] = PAUSES_FROM;
     return major > first || (major === first && minor >= second);
@@ -242,16 +247,17 @@ export class Tart implements Runtime {
     }
   }
 
-  async #get(machine: string): Promise<Machine | undefined> {
-    const { code, stdout, stderr } = await this.#call(["get", machine, "--format", "json"]);
+  async #get(machine: string, questions?: Questions): Promise<Machine | undefined> {
+    const args = ["get", machine, "--format", "json"];
+    const { code, stdout, stderr } = await call("tart", args, this.#env, questions);
     if (code === 0) return JSON.parse(stdout) as Machine;
     if (ABSENT.test(stderr)) return undefined;
     throw providerFailed(`tart get: ${lastLine(stderr)}`, true);
   }
 
-  async inspect(name: string): Promise<Found | undefined> {
+  async inspect(name: string, questions?: Questions): Promise<Found | undefined> {
     const machine = await this.#read(name, "machine");
-    const made = machine && (await this.#get(machine));
+    const made = machine && (await this.#get(machine, questions));
     if (!made) return undefined;
     const { labels } = await this.#kept(name);
     return {
@@ -268,14 +274,13 @@ export class Tart implements Runtime {
   }
 
   async list(_label: string, owner: string): Promise<Found[]> {
-    const all = JSON.parse(await this.#must(["list", "--source", "local", "--format", "json"])) as {
-      Name: string;
-    }[];
+    const args = ["list", "--source", "local", "--format", "json"];
+    const all = JSON.parse(await this.#must(args, this.#questions)) as { Name: string }[];
     const prefix = this.#prefix(owner);
     const found = await Promise.all(
       all
         .filter(({ Name }) => Name.startsWith(prefix))
-        .map(({ Name }) => this.inspect(`workenv-${Name.slice(prefix.length)}`)),
+        .map(({ Name }) => this.inspect(`workenv-${Name.slice(prefix.length)}`, this.#questions)),
     );
     return found.filter((one) => one !== undefined);
   }

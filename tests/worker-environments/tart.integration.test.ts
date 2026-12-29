@@ -3,6 +3,7 @@ import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerDriver, OWNER } from "../../worker-environments/drivers/container/driver.ts";
 import { FileLedger } from "../../worker-environments/drivers/container/ledger.ts";
+import { Questions } from "../../worker-environments/drivers/container/runtimes.ts";
 import { Tart } from "../../worker-environments/drivers/tart/tart.ts";
 import { EnvironmentError, type EnvironmentSpec } from "../../worker-environments/lib/protocol.ts";
 import { scratchDir } from "../helpers/scratchDirs";
@@ -22,6 +23,10 @@ machines=$FAKE_TART/machines
 absent() { echo "the specified VM \\"$1\\" does not exist" >&2; exit 2; }
 verb=$1
 shift
+if [ -e "$FAKE_TART/silent-$verb" ]; then
+  echo $$ >"$FAKE_TART/silent-$verb"
+  sleep 600
+fi
 case $verb in
   --version) cat "$FAKE_TART/version" ;;
   clone)
@@ -169,6 +174,27 @@ describe.skipIf(process.platform === "win32")("the Tart driver", () => {
     expect(await driver.get("one")).toMatchObject({ state: "stopped" });
     expect(await driver.start("one", "mine")).toMatchObject({ state: "ready" });
   });
+
+  // INF-20896: "so no Podman or dpkg-query process outlives the app". Tart is asked the same questions.
+  it.each(["--version", "list", "get"])(
+    "ends a question when the app quits, though tart %s never answers",
+    async (verb) => {
+      await driver.create("one", spec("mine"));
+      const questions = new Questions();
+      const asking = new Tart(join(root, "records"), OWNER, () => process.env, questions);
+      const said = join(root, `silent-${verb}`);
+      writeFileSync(said, "");
+      const answer = refusal(verb === "--version" ? asking.host() : asking.list("", "mine"));
+      const asked = () => Number(readFileSync(said, "utf8"));
+      await vi.waitFor(() => expect(asked()).toBeGreaterThan(0), { timeout: 10_000 });
+      const program = asked();
+      await questions.end();
+      expect(await answer).toMatchObject({ retry: true, message: expect.stringMatching(/ended/) });
+      expect(() => process.kill(program, 0)).toThrow("ESRCH");
+      rmSync(said);
+    },
+    20_000,
+  );
 
   it("refuses an image of another system than was asked, and leaves nothing of it", async () => {
     const asked = spec("mine", { platform: { os: "macos" } });
