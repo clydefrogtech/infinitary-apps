@@ -12,7 +12,7 @@ import type { TaskFiles } from "./taskFiles";
 
 // i18n-exempt: said to the first mate and an agent as an open's failure
 const NOT_HERE =
-  "This computer's Infinitary cannot open a container, so this task's commands have nowhere to run";
+  "This computer's Infinitary cannot open a container or virtual machine, so this task's commands have nowhere to run";
 
 /**
  * A crewmate's spec as this computer opens it: with the task's container open

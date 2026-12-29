@@ -539,7 +539,7 @@ export function sandboxedCrewSpec(spec: SessionSpec): SessionSpec {
 }
 
 // i18n-exempt: why a session did not open, said to the first mate
-const SANDBOX_AND_CONTAINER = `${SANDBOXED}, and that sandbox cannot start a command in a container. Start this task with another provider's model, or set its project to run in a working copy.`;
+const SANDBOX_AND_CONTAINER = `${SANDBOXED}, and that sandbox cannot start a command in a container or virtual machine. Start this task with another provider's model, or set its project to run in a working copy.`;
 
 // i18n-exempt: served to a crewmate's model in English
 const contained = (place: Place) => `Your shell runs in this task's own ${place}`;

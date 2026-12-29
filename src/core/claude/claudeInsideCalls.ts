@@ -83,7 +83,7 @@ export function insideCallRefusal(tool: string, input: unknown): string | undefi
     input.isolation
   )
     // i18n-exempt: served to a crewmate's model in English
-    return "An agent with isolation would work in a copy on the computer or elsewhere, so it was not started. Leave isolation out: it then works in this task's container.";
+    return "An agent with isolation would work in a copy on the computer or elsewhere, so it was not started. Leave isolation out: it then works in this task's container or virtual machine.";
   return undefined;
 }
 
