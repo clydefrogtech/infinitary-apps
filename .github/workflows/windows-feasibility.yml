@@ -1,0 +1,37 @@
+name: Windows feasibility observations
+
+# A short-lived investigation of what ends the background run on Windows. Not a gate.
+on:
+  push:
+    branches: ['tmp/check-windows-background-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-background-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  signout:
+    name: sign-out ${{ matrix.v }}
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ['0.8.19', '0.8.24-alpha.298']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - name: Set up the app copy
+        run: ./lab/setup.ps1 -Version ${{ matrix.v }}
+      - name: Sign out a session that holds the run
+        run: ./lab/signout.ps1
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "signout-${{ matrix.v }}", path: 'C:\lab\evidence', retention-days: 3 }
