@@ -246,6 +246,8 @@ type Known = {
   cost: number;
   /** What the round before that one cost of it. */
   before: number;
+  /** The sign-in's `begun` when its last window ended. */
+  begunAt: number;
   /** Whether its newest named reset fell on a whole period, as a clock-aligned rule's does. */
   aligned: boolean;
 };
@@ -279,6 +281,8 @@ type SignInCalls = {
     string,
     { endsAt: number; used: number; limit: number; rounds: number; tally: CallTally }
   >;
+  /** How many watch rounds have begun on the sign-in. */
+  begun: number;
 };
 
 /** One limit the watches' rounds spend, as `WatchGate` paces them by it. */
@@ -483,7 +487,9 @@ export class HostCalls {
 
   /** A round of watches begins on this sign-in; what its reads spend from here is its cost. */
   roundStarted(signIn: string): void {
-    for (const window of this.current(signIn, this.now()).windows.values())
+    const calls = this.current(signIn, this.now());
+    calls.begun += 1;
+    for (const window of calls.windows.values())
       window.round = { from: window.rounds, before: window.rounds - window.round.from };
   }
 
@@ -545,6 +551,7 @@ export class HostCalls {
         periodMs,
         cost: known?.cost ?? 0,
         before: known?.before ?? 0,
+        begunAt: known?.begunAt ?? calls.begun,
         aligned:
           said.resetAt === undefined ? (known?.aligned ?? false) : said.resetAt % periodMs === 0,
       });
@@ -621,14 +628,20 @@ export class HostCalls {
     from: Pick<Window, "resource" | "limit" | "resetAt" | "hourly" | "named">,
   ): Window {
     const known = calls.known.get(from.resource);
+    // While no round has begun since the last window ended, the newest round's spend is carried
+    // in, so a round still reading across the window's start is weighed whole; once one has, that
+    // spend is the round before it, and adding it in would weigh two rounds as one.
+    const round = !known
+      ? { from: 0, before: 0 }
+      : known.begunAt === calls.begun
+        ? { from: -known.cost, before: known.before }
+        : { from: 0, before: known.cost };
     const window: Window = {
       ...from,
       most: from.limit,
       used: 0,
       rounds: 0,
-      // The newest round's spend so far is carried in, so a round still reading across the
-      // window's start is weighed whole rather than by its part on either side.
-      round: { from: -(known?.cost ?? 0), before: known?.before ?? 0 },
+      round,
       readings: [],
       going: 0,
       callers: new Map(),
@@ -706,6 +719,7 @@ export class HostCalls {
         links: new Map(),
         shapes: new Map(),
         hours: new Map(),
+        begun: 0,
       };
       this.signIns.set(signIn, calls);
     }
@@ -717,6 +731,7 @@ export class HostCalls {
       // round spent anything leaves them as they were.
       const newest = window.rounds - window.round.from;
       if (known && newest > 0) Object.assign(known, { cost: newest, before: window.round.before });
+      if (known) known.begunAt = calls.begun;
       if (window.hourly) this.logHour(signIn, window.resource, window.resetAt, window);
       else {
         const { used, limit, rounds, tally } = window;
