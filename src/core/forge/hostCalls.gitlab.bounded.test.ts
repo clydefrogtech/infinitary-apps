@@ -157,8 +157,7 @@ it("counts every computer's calls on both of GitLab's limits, and holds tasks at
 /**
  * Bounded check of a GitLab server whose two limits count different calls, as
  * its files limit keeps file reads out of the general API limit
- * (`throttle_authenticated_api?` in GitLab's `rack_attack/request.rb`; the
- * maintainers' review of the change that counts both limits):
+ * (`throttle_authenticated_api?` in GitLab's `rack_attack/request.rb`):
  *
  * 3. A call counts on the limits that count it and on no other: the calls the
  *    app takes to be left for a kind of call are exactly what that kind's own
@@ -194,29 +193,26 @@ async function runKinds(order: KindEvent[]): Promise<string | undefined> {
       if (counts[index]?.from !== from) counts[index] = { from, count: 0, unseen: 0 };
     });
   const calls = new HostCalls({ now: () => now, log: () => {} });
-  const send = calls.hearing(
-    "gitlab",
-    () => "gitlab.example.com",
-    "",
-    (async (input: RequestInfo | URL) => {
-      roll();
-      const kind = String(input) === PATH ? 0 : 1;
-      const { name, limit, period } = KINDS[kind] ?? KINDS[0];
-      const count = counts[kind];
-      if (!count) throw new Error("no count");
-      count.count += 1;
-      count.unseen = 0;
-      return new Response("[]", {
-        headers: new Headers({
-          "RateLimit-Name": name,
-          "RateLimit-Limit": String(Math.ceil((limit * MINUTE) / period)),
-          "RateLimit-Observed": String(count.count),
-          "RateLimit-Remaining": String(Math.max(0, limit - count.count)),
-          "RateLimit-Reset": String((count.from + period) / SECOND),
-        }),
-      });
-    }) as typeof fetch,
-  );
+  const send = calls.hearing("gitlab", () => "gitlab.example.com", "", (async (
+    input: RequestInfo | URL,
+  ) => {
+    roll();
+    const kind = String(input) === PATH ? 0 : 1;
+    const { name, limit, period } = KINDS[kind] ?? KINDS[0];
+    const count = counts[kind];
+    if (!count) throw new Error("no count");
+    count.count += 1;
+    count.unseen = 0;
+    return new Response("[]", {
+      headers: new Headers({
+        "RateLimit-Name": name,
+        "RateLimit-Limit": String(Math.ceil((limit * MINUTE) / period)),
+        "RateLimit-Observed": String(count.count),
+        "RateLimit-Remaining": String(Math.max(0, limit - count.count)),
+        "RateLimit-Reset": String((count.from + period) / SECOND),
+      }),
+    });
+  }) as typeof fetch);
   const share = calls.share(() => "gitlab.example.com");
   // Both limits were named before, in earlier windows of each.
   now = START - 3 * MINUTE;
@@ -282,51 +278,56 @@ it("counts each call only on the limits that count it, where a server's limits c
 
 /**
  * Bounded check of what a watch round is taken to cost on GitLab's minute
- * (docs/forge.md, "The pace of the watches"; the maintainers' review of the
- * change that counts both limits found that it could only go up):
+ * (docs/forge.md, "The pace of the watches"):
  *
  * 4. The cost the pace weighs is the dearer of the two newest rounds, whether
  *    or not the minute's window those rounds read in is still open.
  *
- * Every case: a minute's limit of 10, then every order of eight events - a
- * round of 1 read, a round of 9 and a minute passing - run on the real class
+ * Every case: a minute's limit of 10, then every order of six events - a
+ * round of 1 read, a round of 9, a round of 9 whose last 4 reads fall in the
+ * next minute, a task's call and a minute passing - run on the real class
  * through its own fetch.
  */
-const ROUND_EVENTS = ["round of 1", "round of 9", "a minute"] as const;
-const STEPS_OF_ROUNDS = 8;
+const ROUND_EVENTS = [
+  "round of 1",
+  "round of 9",
+  "round of 9 across a minute",
+  "a task's call",
+  "a minute",
+] as const;
+const STEPS_OF_ROUNDS = 6;
 type RoundEvent = (typeof ROUND_EVENTS)[number];
 
 async function runRounds(order: RoundEvent[]): Promise<string | undefined> {
   let now = START;
   let window = { from: START, count: 0 };
   const calls = new HostCalls({ now: () => now, log: () => {} });
-  const send = calls.hearing(
-    "gitlab",
-    () => "gitlab.com",
-    "",
-    (async () => {
-      const from = Math.floor(now / MINUTE) * MINUTE;
-      if (window.from !== from) window = { from, count: 0 };
-      window.count += 1;
-      return new Response("[]", {
-        headers: new Headers({
-          "RateLimit-Name": "burst",
-          "RateLimit-Limit": "10",
-          "RateLimit-Observed": String(window.count),
-          "RateLimit-Remaining": String(Math.max(0, 10 - window.count)),
-          "RateLimit-Reset": String((from + MINUTE) / SECOND),
-        }),
-      });
-    }) as typeof fetch,
-  );
+  const send = calls.hearing("gitlab", () => "gitlab.com", "", (async () => {
+    const from = Math.floor(now / MINUTE) * MINUTE;
+    if (window.from !== from) window = { from, count: 0 };
+    window.count += 1;
+    return new Response("[]", {
+      headers: new Headers({
+        "RateLimit-Name": "burst",
+        "RateLimit-Limit": "10",
+        "RateLimit-Observed": String(window.count),
+        "RateLimit-Remaining": String(Math.max(0, 10 - window.count)),
+        "RateLimit-Reset": String((from + MINUTE) / SECOND),
+      }),
+    });
+  }) as typeof fetch);
   const costs: number[] = [];
   for (const [step, event] of order.entries()) {
     const at = order.slice(0, step + 1).join(" | ");
     if (event === "a minute") now += MINUTE;
+    else if (event === "a task's call") await send(PATH);
     else {
       const reads = event === "round of 1" ? 1 : 9;
       calls.roundStarted("gitlab.com");
-      for (let read = 0; read < reads; read++) await forRound(() => send(PATH));
+      for (let read = 0; read < reads; read++) {
+        if (event === "round of 9 across a minute" && read === 5) now += MINUTE;
+        await forRound(() => send(PATH));
+      }
       costs.push(reads);
     }
     const weighed = calls.roundLimits("gitlab.com").map(({ cost }) => cost);
@@ -337,7 +338,7 @@ async function runRounds(order: RoundEvent[]): Promise<string | undefined> {
   return undefined;
 }
 
-it("weighs the dearer of the two newest rounds on GitLab's minute, in every order of eight events", async () => {
+it("weighs the dearer of the two newest rounds on GitLab's minute, in every order of six events", async () => {
   const orders = ROUND_EVENTS.length ** STEPS_OF_ROUNDS;
   let runs = 0;
   let broken: string | undefined;
@@ -352,5 +353,5 @@ it("weighs the dearer of the two newest rounds on GitLab's minute, in every orde
     runs += 1;
   }
   expect(broken).toBeUndefined();
-  expect(runs).toBe(6561);
+  expect(runs).toBe(15_625);
 });

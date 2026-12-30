@@ -1229,7 +1229,8 @@ A task has no fixed number of calls: how many it may make follows how many the s
   a watch ends as its run does, and its wake then asks for the failed log.
   They are told by the run's number, so `github_read` of a job by its own path, which names no run, counts as any other log, and the refusal names `read_workflow`.
   A read a kept answer settles is never held, since it costs nothing: a log in `KeptJobLogs`, and a finished run or job whose kept answer GitHub confirms with a 304 (`ConditionalGets.settled`).
-  On GitLab every limit the call counts on is asked, each with four fifths of it: on a Free GitLab.com account 80 of the minute's 100 or 4,000 of the hour's 5,000, and on a server its own periods. On Bitbucket it is the hour, with four fifths of its limit.
+  On GitLab every limit the call counts on is asked, each with four fifths of it: on a Free GitLab.com account 80 of the minute's 100 or 4,000 of the hour's 5,000, and on a server its own periods.
+  On Bitbucket it is the hour, with four fifths of its limit.
 - **Each host.**
   GitLab counts by the minute, or by the period a server's administrator set, and is shared within it.
   Its `RateLimit-Limit` is scaled to a minute whatever the period, so the limit is the calls observed and remaining together (`gitlabLimitIn`),
@@ -1256,12 +1257,19 @@ A task has no fixed number of calls: how many it may make follows how many the s
   a window no answer named the end of ends at the limit's next whole period where its newest named reset fell on one, as a clock-aligned rule's does,
   else one period after the app opened it,
   so on a rule whose window starts at its first call the app's hour can still slide later than the host's after a stretch with no answers.
-  GitLab's own code names the clock's next whole period (`RequestThrottleData#retry_after`), but GitLab.com's answers have named ends off it, such as an hour ending at 15 minutes and 18 seconds past, so the app takes neither for granted.
+  GitLab's own code names the clock's next whole period (`RequestThrottleData#retry_after`),
+  but GitLab.com's answers have named ends off it,
+  such as an hour ending at 15 minutes and 18 seconds past,
+  so the app takes neither for granted.
   Calls another computer makes after the app's last answer in a minute are counted on the hour only once the hour is named again,
   and the app learns the hour's limit only once an answer names it, near the end of the first hour after it starts.
   A GitLab server whose limits count different calls, such as its files limit, which keeps file reads out of the general API limit, keeps them apart, since no kind of call is named on both;
   until an answer names a kind, its first call asks every limit.
-  A limit whose whole is at least what the named one leaves, such as the Free hour after a move to Premium, is not forgotten: it is only lowered at each answer, so it can hold calls a little early near the end of a busy minute.
+  A limit whose whole is at least what the named one leaves,
+  such as the Free hour after a move to Premium,
+  is not forgotten:
+  it is only lowered at each answer,
+  so it can hold calls a little early near the end of a busy minute.
   Bitbucket names the hour's limit and whether under a fifth is left (`X-RateLimit-NearLimit`),
   and neither a count nor a reset:
   the app counts the answers it hears,

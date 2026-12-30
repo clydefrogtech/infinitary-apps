@@ -263,9 +263,8 @@ it("keeps the limit GitLab named before once an answer is past it, where it name
 });
 
 it("lets the watches go every 30 seconds again once their rounds are cheap after costly ones", async () => {
-  // Maintainers' review of this change: on the minute's limit a round's cost could only go up, so
-  // after rounds of more than 80 reads the watches stayed at one round every five minutes until the
-  // app restarted, where the dearer of the two newest rounds counts (docs/forge.md, "The pace").
+  // The pace weighs the dearer of the two newest rounds (docs/forge.md, "The pace of the watches"),
+  // so rounds of more than 80 reads slow the watches only while they last.
   let now = START;
   const host = gitlabCom("aligned", () => now);
   const calls = new HostCalls({ now: () => now, log: () => {} });
@@ -293,10 +292,8 @@ it("lets the watches go every 30 seconds again once their rounds are cheap after
 });
 
 it("stops holding tasks at the Free plan's limits once the account moves to Premium", async () => {
-  // Maintainers' review of this change: a limit heard named was kept for the whole run, so after an
-  // upgrade the Free limits held tasks at 90 calls a minute and 4,500 an hour until the app
-  // restarted. GitLab's brownout windows, which turn a coming limit on for a while and off again,
-  // leave a limit behind the same way.
+  // A limit an answer shows no longer counts the calls, as the Free plan's after a move to Premium
+  // or a limit GitLab's brownout windows turn on for a while and off again, holds no task.
   let now = START;
   const host = gitlabCom("aligned", () => now);
   const app = computer(host, () => now);
@@ -309,17 +306,15 @@ it("stops holding tasks at the Free plan's limits once the account moves to Prem
     // One task at two calls a second and the rounds come to about 170 a minute and 10,200 an hour:
     // over the Free plan's 100 a minute, under four fifths of Premium's 1,250 and 15,000.
     await app.task(2);
-    if (second >= 70 * 60)
-      expect(app.held() - before, `held at ${second} seconds`).toBe(0);
+    if (second >= 70 * 60) expect(app.held() - before, `held at ${second} seconds`).toBe(0);
   }
   expect(host.refused()).toBe(0);
 }, 120_000);
 
 it("holds no call for a server's limit that does not count it", async () => {
-  // Maintainers' review of this change: on a GitLab server with its files limit on, a files API
-  // call is left out of the general API limit (`throttle_authenticated_api?` in GitLab's
-  // `rack_attack/request.rb`), so 3,480 other calls and 3,000 file reads held every task until the
-  // hour ended, though 3,720 of the API's 7,200 an hour were left.
+  // On a GitLab server with its files limit on, a files API call is left out of the general API
+  // limit (`throttle_authenticated_api?` in GitLab's `rack_attack/request.rb`), so 3,480 other calls
+  // and 3,000 file reads leave 3,720 of the API's 7,200 an hour for its calls.
   let now = START;
   const counts = { api: 0, files: 0 };
   const limits = { api: 7200, files: 3600 };
@@ -328,24 +323,21 @@ it("holds no call for a server's limit that does not count it", async () => {
     files: "throttle_authenticated_files_api",
   } as const;
   const calls = new HostCalls({ now: () => now, log: () => {} });
-  const send = calls.hearing(
-    "gitlab",
-    () => "gitlab.example.com",
-    BASE,
-    (async (input: RequestInfo | URL) => {
-      const limit = String(input).includes("/repository/files/") ? "files" : "api";
-      counts[limit] += 1;
-      return new Response("[]", {
-        headers: new Headers({
-          "RateLimit-Name": names[limit],
-          "RateLimit-Limit": String(limits[limit] / 60),
-          "RateLimit-Observed": String(counts[limit]),
-          "RateLimit-Remaining": String(limits[limit] - counts[limit]),
-          "RateLimit-Reset": String((START + HOUR) / SECOND),
-        }),
-      });
-    }) as typeof fetch,
-  );
+  const send = calls.hearing("gitlab", () => "gitlab.example.com", BASE, (async (
+    input: RequestInfo | URL,
+  ) => {
+    const limit = String(input).includes("/repository/files/") ? "files" : "api";
+    counts[limit] += 1;
+    return new Response("[]", {
+      headers: new Headers({
+        "RateLimit-Name": names[limit],
+        "RateLimit-Limit": String(limits[limit] / 60),
+        "RateLimit-Observed": String(counts[limit]),
+        "RateLimit-Remaining": String(limits[limit] - counts[limit]),
+        "RateLimit-Reset": String((START + HOUR) / SECOND),
+      }),
+    });
+  }) as typeof fetch);
   for (let call = 0; call < 3480; call++) {
     now += 500;
     await send(`${BASE}/projects/7/merge_requests/${call}`);

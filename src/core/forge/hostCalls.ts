@@ -263,7 +263,7 @@ function endOf({ periodMs, aligned }: Known, now: number): number {
 
 type SignInCalls = {
   windows: Map<string, Window>;
-  /** Set once the host says every limit it names counts the same calls: each call is then asked of every open window. */
+  /** Set once the host names one limit per answer: each call is then asked of every open window of a limit its kind counts on (`countingOn`). */
   together: boolean;
   known: Map<string, Known>;
   /**
@@ -614,18 +614,21 @@ export class HostCalls {
     return counts;
   }
 
-  /** A new window, whose newest round cost what the limit's last window said. */
+  /** A new window, whose two newest rounds cost what the limit's last window said. */
   private opened(
     calls: SignInCalls,
     key: string,
     from: Pick<Window, "resource" | "limit" | "resetAt" | "hourly" | "named">,
   ): Window {
+    const known = calls.known.get(from.resource);
     const window: Window = {
       ...from,
       most: from.limit,
       used: 0,
       rounds: 0,
-      round: { from: 0, before: calls.known.get(from.resource)?.cost ?? 0 },
+      // The newest round's spend so far is carried in, so a round still reading across the
+      // window's start is weighed whole rather than by its part on either side.
+      round: { from: -(known?.cost ?? 0), before: known?.before ?? 0 },
       readings: [],
       going: 0,
       callers: new Map(),
@@ -678,7 +681,7 @@ export class HostCalls {
     };
   }
 
-  /** The windows a call on this path counts on: on a host whose limits all count each call, every open one. */
+  /** The windows a call on this path counts on: on a host that names one limit per answer, every open one of a limit its kind counts on. */
   private windowsFor(signIn: string | undefined, shape: string): Window[] {
     if (!signIn) return [];
     const calls = this.current(signIn, this.now());
