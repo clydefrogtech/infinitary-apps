@@ -58,6 +58,7 @@ function gitlabCom(windows: Windows, now: () => number) {
   /** The highest count each window of each limit reached, by the window's start. */
   const highest = new Map<string, number>();
   let refused = 0;
+  let lastNamed = "";
   const call = (): Headers => {
     const at = now();
     for (const throttle of throttles) {
@@ -77,6 +78,7 @@ function gitlabCom(windows: Windows, now: () => number) {
       throttle.limit - throttle.count < fewest.limit - fewest.count ? throttle : fewest,
     );
     const resetAt = named.startedAt + named.period;
+    lastNamed = named.name;
     return new Headers({
       "RateLimit-Name": named.name,
       "RateLimit-Limit": String(Math.ceil((named.limit * MINUTE) / named.period)),
@@ -88,6 +90,8 @@ function gitlabCom(windows: Windows, now: () => number) {
   return {
     call,
     refused: () => refused,
+    /** The limit the newest answer named. */
+    named: () => lastNamed,
     /**
      * The account moves to Premium: from GitLab.com's page of its limits, 1,250 a minute and
      * 15,000 an hour, named as the Free plan's are with the plan's own name.
@@ -309,6 +313,42 @@ it("stops holding tasks at the Free plan's limits once the account moves to Prem
     if (second >= 70 * 60) expect(app.held() - before, `held at ${second} seconds`).toBe(0);
   }
   expect(host.refused()).toBe(0);
+}, 120_000);
+
+it("keeps the Free plan's hour until a restart when the account moves to Premium while that hour is named", async () => {
+  // When the move comes while the answers name the Free hour, its last hundred calls, nothing the
+  // Premium answers show tells that hour apart from one a brownout window turned off, so the app
+  // keeps it (docs/forge.md, "Each host").
+  let now = START;
+  const host = gitlabCom("aligned", () => now);
+  const app = computer(host, () => now);
+  let upgradedAt: number | undefined;
+  const byHour = new Map<number, { rounds: number; held: number }>();
+  for (let second = 0; second < 4 * 3600; second++) {
+    now = START + second * SECOND;
+    if (upgradedAt === undefined && host.named() === "sustained_traffic_per_user_free_plan") {
+      host.upgrade();
+      upgradedAt = second;
+    }
+    const rounds = app.rounds();
+    const held = app.held();
+    if (second % 30 === 0) await app.look();
+    await app.task(2);
+    const hour = Math.floor(second / 3600);
+    const tally = byHour.get(hour) ?? { rounds: 0, held: 0 };
+    tally.rounds += app.rounds() - rounds;
+    tally.held += app.held() - held;
+    byHour.set(hour, tally);
+  }
+  expect(host.refused()).toBe(0);
+  expect(upgradedAt).toBeDefined();
+  // A task at two calls a second, under the 750 a minute from which the kept hour holds tasks, is
+  // never held; the watches, which go every 30 seconds when nothing weighs them, run under half as
+  // many rounds as that in each whole hour after the move, as the kept Free hour weighs them.
+  for (const hour of [1, 2, 3]) {
+    expect(byHour.get(hour)?.held, JSON.stringify([...byHour])).toBe(0);
+    expect(byHour.get(hour)?.rounds, JSON.stringify([...byHour])).toBeLessThan(60);
+  }
 }, 120_000);
 
 it("holds no call for a server's limit that does not count it", async () => {

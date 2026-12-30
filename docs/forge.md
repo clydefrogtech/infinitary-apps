@@ -1265,11 +1265,14 @@ A task has no fixed number of calls: how many it may make follows how many the s
   and the app learns the hour's limit only once an answer names it, near the end of the first hour after it starts.
   A GitLab server whose limits count different calls, such as its files limit, which keeps file reads out of the general API limit, keeps them apart, since no kind of call is named on both;
   until an answer names a kind, its first call asks every limit.
-  A limit whose whole is at least what the named one leaves,
-  such as the Free hour after a move to Premium,
-  is not forgotten:
-  it is only lowered at each answer,
-  so it can hold calls a little early near the end of a busy minute.
+  After a move to another plan, such as from Free to Premium,
+  the first answer naming the new minute forgets the old minute, whose whole is fewer than the new one leaves,
+  and with its links the old hour stops counting the kinds of call last named on the old minute.
+  A move while the answers name the old hour, in its last hundred calls, links that hour to the new minute instead,
+  and nothing the new plan's answers show tells it from a limit a brownout window turned off,
+  so the app keeps it until it restarts, held at its whole less what the new minute leaves:
+  tasks are held once more than about 750 of Premium's 1,250 calls a minute go,
+  and the watches weigh a nearly full hour, which in the simulation (`hostCalls.gitlab.test.ts`) slowed them to 24 rounds an hour, where their fastest pace runs 120.
   Bitbucket names the hour's limit and whether under a fifth is left (`X-RateLimit-NearLimit`),
   and neither a count nor a reset:
   the app counts the answers it hears,
