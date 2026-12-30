@@ -285,9 +285,9 @@ it("counts each call only on the limits that count it, where a server's limits c
  *
  * Every case: a minute's limit of 10, then every order of six events - a
  * round of 1 read, a round of 9, a round of 9 whose last 4 reads fall in the
- * next minute, a round of 1 begun just before the minute ends whose read falls
- * in the next, a task's call and a minute passing - run on the real class
- * through its own fetch.
+ * next minute, a round of 1 begun just before the minute ends, with a task's
+ * call before the minute passes, whose read falls in the next, a task's call
+ * and a minute passing - run on the real class through its own fetch.
  */
 const ROUND_EVENTS = [
   "round of 1",
@@ -326,7 +326,10 @@ async function runRounds(order: RoundEvent[]): Promise<string | undefined> {
     else {
       const reads = event === "round of 1" || event === "round of 1 in the next minute" ? 1 : 9;
       calls.roundStarted("gitlab.com");
-      if (event === "round of 1 in the next minute") now += MINUTE;
+      if (event === "round of 1 in the next minute") {
+        await send(PATH);
+        now += MINUTE;
+      }
       for (let read = 0; read < reads; read++) {
         if (event === "round of 9 across a minute" && read === 5) now += MINUTE;
         await forRound(() => send(PATH));

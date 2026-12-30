@@ -221,8 +221,6 @@ type Window = {
   rounds: number;
   /** `rounds` when the newest round began, and what the round before it cost. */
   round: { from: number; before: number };
-  /** A round began while this window was open, so its end keeps `round` even if that round read nothing in it yet. */
-  roundBegan: boolean;
   /** The count over time, oldest first, from the last reading before `RATE_MS` ago. */
   readings: Reading[];
   /** Calls let go and not answered yet, which no count holds. */
@@ -492,10 +490,8 @@ export class HostCalls {
   roundStarted(signIn: string): void {
     const calls = this.current(signIn, this.now());
     calls.begun += 1;
-    for (const window of calls.windows.values()) {
+    for (const window of calls.windows.values())
       window.round = { from: window.rounds, before: window.rounds - window.round.from };
-      window.roundBegan = true;
-    }
   }
 
   /** The limits the newest rounds spent something of; none where the host names no limit. */
@@ -652,7 +648,6 @@ export class HostCalls {
       used: 0,
       rounds: 0,
       round,
-      roundBegan: false,
       readings: [],
       going: 0,
       callers: new Map(),
@@ -739,11 +734,11 @@ export class HostCalls {
       calls.windows.delete(key);
       const known = calls.known.get(window.resource);
       // The two newest rounds' costs, never a higher one kept from earlier: a window in which no
-      // round began or spent anything leaves them as they were. One that a round began in keeps
-      // the round before it even when that round read nothing here yet, as one begun just before
+      // round spent anything leaves them as they were, unless a round began since the limit's last
+      // close, which has spent nothing yet and keeps the round before it, as one begun just before
       // the minute's end whose reads all fall in the next.
       const newest = window.rounds - window.round.from;
-      if (known && (newest > 0 || window.roundBegan))
+      if (known && (newest > 0 || known.begunAt !== calls.begun))
         Object.assign(known, { cost: newest, before: window.round.before });
       if (known) known.begunAt = calls.begun;
       if (window.hourly) this.logHour(signIn, window.resource, window.resetAt, window);
