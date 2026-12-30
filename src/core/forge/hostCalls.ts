@@ -244,6 +244,8 @@ type Known = {
   periodMs: number;
   /** What the newest round cost of it when its last window ended. */
   cost: number;
+  /** What the round before that one cost of it. */
+  before: number;
   /** Whether its newest named reset fell on a whole period, as a clock-aligned rule's does. */
   aligned: boolean;
 };
@@ -264,6 +266,12 @@ type SignInCalls = {
   /** Set once the host says every limit it names counts the same calls: each call is then asked of every open window. */
   together: boolean;
   known: Map<string, Known>;
+  /**
+   * Known limits that named the same path shape, so both count it: a call
+   * counts on a limit linked to the one its shape was last named on, directly
+   * or through others, and on no other (`familyOf`).
+   */
+  links: Map<string, Set<string>>;
   /** Which window each path shape's last answer was counted on, by its key in `windows`. */
   shapes: Map<string, string>;
   /** The highest count of windows shorter than an hour, and all their calls, until their hour ends. */
@@ -464,9 +472,10 @@ export class HostCalls {
         );
         const calls = key === undefined ? undefined : this.signIns.get(key);
         const open = new Set([...(calls?.windows.values() ?? [])].map((window) => window.resource));
+        const counting = calls && countingOn(calls, shapeOf(method, path));
         // A known limit whose next window no answer opened yet has all of it left.
         for (const [resource, { limit }] of calls?.known ?? [])
-          if (!open.has(resource)) lefts.push(limit);
+          if (!open.has(resource) && (!counting || counting.has(resource))) lefts.push(limit);
         return lefts.length === 0 ? undefined : Math.max(0, Math.min(...lefts));
       },
     };
@@ -483,16 +492,17 @@ export class HostCalls {
     const now = this.now();
     const calls = this.current(signIn, now);
     const open = new Set([...calls.windows.values()].map((window) => window.resource));
-    // A known limit whose next window no answer opened yet starts empty, at the last round's cost.
+    // A known limit whose next window no answer opened yet starts empty, at the dearer of its
+    // two newest rounds.
     const waiting = [...calls.known].flatMap(([resource, known]) =>
-      open.has(resource) || known.cost === 0
+      open.has(resource) || Math.max(known.cost, known.before) === 0
         ? []
         : [
             {
               limit: known.limit,
               most: known.limit,
               used: 0,
-              cost: known.cost,
+              cost: Math.max(known.cost, known.before),
               othersRate: 0,
               resetAt: endOf(known, now),
             },
@@ -534,6 +544,7 @@ export class HostCalls {
         limit,
         periodMs,
         cost: known?.cost ?? 0,
+        before: known?.before ?? 0,
         aligned:
           said.resetAt === undefined ? (known?.aligned ?? false) : said.resetAt % periodMs === 0,
       });
@@ -561,6 +572,9 @@ export class HostCalls {
     const counted = said.used ?? window.used + 1;
     const near = said.near ? Math.ceil(said.limit * 0.8) : 0;
     raise(window, Math.max(window.used, counted, near), now);
+    const named = calls.shapes.get(shape);
+    if (said.together && named !== undefined && named !== said.resource)
+      link(calls, named, said.resource);
     calls.shapes.delete(shape);
     calls.shapes.set(shape, key);
     if (calls.shapes.size > SHAPES_KEPT)
@@ -571,10 +585,19 @@ export class HostCalls {
     if (!said.together) return [window];
     // The host's count of the named limit holds every computer's calls on the sign-in, so a longer
     // limit, whose window holds this one's, rises by as much; a shorter one by this answer alone.
+    // The answer names the limit with the fewest calls left, so every other limit counting this
+    // call has at least as many left: one reckoned with fewer is lowered to that, and one whose
+    // whole limit is fewer counts these calls no more, as after a change of plan.
     const rose = window.used - before;
+    const fewest = Math.max(0, window.limit - window.used);
     const counts = [window];
-    for (const [resource, other] of calls.known) {
-      if (resource === said.resource) continue;
+    for (const resource of familyOf(calls, said.resource)) {
+      const other = calls.known.get(resource);
+      if (resource === said.resource || !other) continue;
+      if (other.limit < fewest) {
+        forget(calls, resource);
+        continue;
+      }
       const into =
         calls.windows.get(resource) ??
         this.opened(calls, resource, {
@@ -585,7 +608,7 @@ export class HostCalls {
           named: false,
         });
       const longer = periodMs !== undefined && other.periodMs > periodMs;
-      raise(into, into.used + (longer ? rose : 1), now);
+      raise(into, Math.min(into.used + (longer ? rose : 1), into.limit - fewest), now);
       counts.push(into);
     }
     return counts;
@@ -659,7 +682,12 @@ export class HostCalls {
   private windowsFor(signIn: string | undefined, shape: string): Window[] {
     if (!signIn) return [];
     const calls = this.current(signIn, this.now());
-    if (calls.together) return [...calls.windows.values()];
+    if (calls.together) {
+      const counting = countingOn(calls, shape);
+      return [...calls.windows.values()].filter(
+        (window) => !counting || counting.has(window.resource),
+      );
+    }
     const window = calls.windows.get(calls.shapes.get(shape) ?? "");
     return window ? [window] : [];
   }
@@ -672,6 +700,7 @@ export class HostCalls {
         windows: new Map(),
         together: false,
         known: new Map(),
+        links: new Map(),
         shapes: new Map(),
         hours: new Map(),
       };
@@ -681,7 +710,10 @@ export class HostCalls {
       if (now < window.resetAt) continue;
       calls.windows.delete(key);
       const known = calls.known.get(window.resource);
-      if (known) known.cost = Math.max(window.round.before, window.rounds - window.round.from);
+      // The two newest rounds' costs, never a higher one kept from earlier: a window in which no
+      // round spent anything leaves them as they were.
+      const newest = window.rounds - window.round.from;
+      if (known && newest > 0) Object.assign(known, { cost: newest, before: window.round.before });
       if (window.hourly) this.logHour(signIn, window.resource, window.resetAt, window);
       else {
         const { used, limit, rounds, tally } = window;
@@ -731,6 +763,41 @@ function keyOf(calls: SignInCalls, { resource, resetAt, together }: Said): strin
     if (window.resource === resource && Math.abs(window.resetAt - resetAt) <= RESET_DRIFT_MS)
       return key;
   return `${resource} ${resetAt}`;
+}
+
+/** Two known limits named the same path shape, so both count it. */
+function link(calls: SignInCalls, one: string, other: string): void {
+  for (const [from, to] of [
+    [one, other],
+    [other, one],
+  ] as const) {
+    const linked = calls.links.get(from) ?? new Set<string>();
+    linked.add(to);
+    calls.links.set(from, linked);
+  }
+}
+
+/** The known limits that count a call counted on `resource`: it and those linked to it, directly or through others. */
+function familyOf(calls: SignInCalls, resource: string): Set<string> {
+  const family = new Set([resource]);
+  // A Set visits what is added while it is walked.
+  for (const each of family) for (const linked of calls.links.get(each) ?? []) family.add(linked);
+  return family;
+}
+
+/** The limits a call of this shape counts on; undefined, so every one, before any answer named one for it. */
+function countingOn(calls: SignInCalls, shape: string): Set<string> | undefined {
+  const named = calls.shapes.get(shape);
+  return named === undefined ? undefined : familyOf(calls, named);
+}
+
+/** A limit the answers show counts none of the calls it was taken to: it no longer holds or paces any. */
+function forget(calls: SignInCalls, resource: string): void {
+  calls.known.delete(resource);
+  calls.windows.delete(resource);
+  for (const linked of calls.links.get(resource) ?? []) calls.links.get(linked)?.delete(resource);
+  calls.links.delete(resource);
+  for (const [shape, key] of calls.shapes) if (key === resource) calls.shapes.delete(shape);
 }
 
 /** Sets the window's count and keeps it as a reading for the rate. */

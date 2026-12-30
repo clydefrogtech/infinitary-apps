@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WatchGate } from "../orchestrator/watchGate";
+import { ROUND_FAST_MS, WatchGate } from "../orchestrator/watchGate";
 import { CallsHeld, forRound, HostCalls } from "./hostCalls";
 
 /**
@@ -14,9 +14,12 @@ import { CallsHeld, forRound, HostCalls } from "./hostCalls";
  * count on a burst limit of 100 a minute and a sustained limit of 5,000 an
  * hour, and each answer names only the limit with the fewest calls left
  * (`Gitlab::Middleware::RackAttackHeaders`), with `RateLimit-Limit` scaled to
- * a minute and rounded up (`RequestThrottleData#rounded_limit`). Its windows
- * are either clock-aligned (Rack::Attack) or begin at their first call
- * (Labkit), and each answer names its window's end.
+ * a minute and rounded up (`RequestThrottleData#rounded_limit`). Each answer
+ * names its window's end. GitLab's own code names the clock's next whole
+ * period (`RequestThrottleData#retry_after`), but GitLab.com's answers on Dec
+ * 29, 2026 named an hour ending at 23:15:18 and a minute ending at 23:16:18,
+ * so the host keeps both: windows on the clock's whole periods, and windows
+ * that begin at their first call.
  */
 
 const SECOND = 1000;
@@ -36,7 +39,7 @@ type Throttle = { name: string; limit: number; period: number; count: number; st
 type Windows = "aligned" | "from the first call";
 
 function gitlabCom(windows: Windows, now: () => number) {
-  const throttles: Throttle[] = [
+  let throttles: Throttle[] = [
     {
       name: "burst_traffic_per_user_free_plan",
       limit: 100,
@@ -85,6 +88,28 @@ function gitlabCom(windows: Windows, now: () => number) {
   return {
     call,
     refused: () => refused,
+    /**
+     * The account moves to Premium: from GitLab.com's page of its limits, 1,250 a minute and
+     * 15,000 an hour, named as the Free plan's are with the plan's own name.
+     */
+    upgrade() {
+      throttles = [
+        {
+          name: "burst_traffic_per_user_premium_plan",
+          limit: 1250,
+          period: MINUTE,
+          count: 0,
+          startedAt: 0,
+        },
+        {
+          name: "sustained_traffic_per_user_premium_plan",
+          limit: 15_000,
+          period: HOUR,
+          count: 0,
+          startedAt: 0,
+        },
+      ];
+    },
     /** Each window's highest count of the named limit, oldest first. */
     highest: (name: string) =>
       [...highest]
@@ -108,16 +133,18 @@ function computer(host: ReturnType<typeof gitlabCom>, now: () => number) {
   );
   const share = calls.share(() => SIGN_IN);
   let rounds = 0;
+  let held = 0;
   return {
     rounds: () => rounds,
+    held: () => held,
     async look() {
       if (!gate.joinsRound(SIGN_IN, now())) return;
       rounds += 1;
       for (let read = 0; read < ROUND_COST; read++)
         await forRound(() => send(`${BASE}/projects/7/pipelines?ref=main`));
     },
-    async task() {
-      for (let call = 0; call < TASK_CALLS_A_SECOND; call++) {
+    async task(callsASecond = TASK_CALLS_A_SECOND) {
+      for (let call = 0; call < callsASecond; call++) {
         let ended: () => void;
         try {
           ended = share.admit({
@@ -127,7 +154,10 @@ function computer(host: ReturnType<typeof gitlabCom>, now: () => number) {
             place: "GitLab",
           });
         } catch (caught) {
-          if (caught instanceof CallsHeld) return;
+          if (caught instanceof CallsHeld) {
+            held += 1;
+            return;
+          }
           throw caught;
         }
         await send(`${BASE}/projects/7/merge_requests/1`);
@@ -230,4 +260,107 @@ it("keeps the limit GitLab named before once an answer is past it, where it name
   expect(() =>
     share.admit({ caller: "task-1", method: "GET", path: "/projects/7", place: "GitLab" }),
   ).toThrow("121 of the 100 calls");
+});
+
+it("lets the watches go every 30 seconds again once their rounds are cheap after costly ones", async () => {
+  // Maintainers' review of this change: on the minute's limit a round's cost could only go up, so
+  // after rounds of more than 80 reads the watches stayed at one round every five minutes until the
+  // app restarted, where the dearer of the two newest rounds counts (docs/forge.md, "The pace").
+  let now = START;
+  const host = gitlabCom("aligned", () => now);
+  const calls = new HostCalls({ now: () => now, log: () => {} });
+  const gate = new WatchGate(calls);
+  const send = calls.hearing(
+    "gitlab",
+    () => SIGN_IN,
+    BASE,
+    (async () => new Response("[]", { headers: host.call() })) as typeof fetch,
+  );
+  const rounds: number[] = [];
+  for (let second = 0; second < 3600; second++) {
+    now = START + second * SECOND;
+    if (!gate.joinsRound(SIGN_IN, now)) continue;
+    rounds.push(second);
+    // Rounds of 85 reads for ten minutes, then of 5, with nothing else calling.
+    const reads = second < 600 ? 85 : 5;
+    for (let read = 0; read < reads; read++)
+      await forRound(() => send(`${BASE}/projects/7/pipelines?ref=main`));
+  }
+  const late = rounds.filter((second) => second >= 1800);
+  const gaps = late.slice(1).map((second, index) => second - (late[index] ?? 0));
+  expect(gaps.length).toBeGreaterThan(0);
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(ROUND_FAST_MS / SECOND);
+});
+
+it("stops holding tasks at the Free plan's limits once the account moves to Premium", async () => {
+  // Maintainers' review of this change: a limit heard named was kept for the whole run, so after an
+  // upgrade the Free limits held tasks at 90 calls a minute and 4,500 an hour until the app
+  // restarted. GitLab's brownout windows, which turn a coming limit on for a while and off again,
+  // leave a limit behind the same way.
+  let now = START;
+  const host = gitlabCom("aligned", () => now);
+  const app = computer(host, () => now);
+  for (let second = 0; second < 3 * 3600; second++) {
+    now = START + second * SECOND;
+    // By the upgrade the app has heard both Free limits named.
+    if (second === 70 * 60) host.upgrade();
+    if (second % 30 === 0) await app.look();
+    const before = app.held();
+    // One task at two calls a second and the rounds come to about 170 a minute and 10,200 an hour:
+    // over the Free plan's 100 a minute, under four fifths of Premium's 1,250 and 15,000.
+    await app.task(2);
+    if (second >= 70 * 60)
+      expect(app.held() - before, `held at ${second} seconds`).toBe(0);
+  }
+  expect(host.refused()).toBe(0);
+}, 120_000);
+
+it("holds no call for a server's limit that does not count it", async () => {
+  // Maintainers' review of this change: on a GitLab server with its files limit on, a files API
+  // call is left out of the general API limit (`throttle_authenticated_api?` in GitLab's
+  // `rack_attack/request.rb`), so 3,480 other calls and 3,000 file reads held every task until the
+  // hour ended, though 3,720 of the API's 7,200 an hour were left.
+  let now = START;
+  const counts = { api: 0, files: 0 };
+  const limits = { api: 7200, files: 3600 };
+  const names = {
+    api: "throttle_authenticated_api",
+    files: "throttle_authenticated_files_api",
+  } as const;
+  const calls = new HostCalls({ now: () => now, log: () => {} });
+  const send = calls.hearing(
+    "gitlab",
+    () => "gitlab.example.com",
+    BASE,
+    (async (input: RequestInfo | URL) => {
+      const limit = String(input).includes("/repository/files/") ? "files" : "api";
+      counts[limit] += 1;
+      return new Response("[]", {
+        headers: new Headers({
+          "RateLimit-Name": names[limit],
+          "RateLimit-Limit": String(limits[limit] / 60),
+          "RateLimit-Observed": String(counts[limit]),
+          "RateLimit-Remaining": String(limits[limit] - counts[limit]),
+          "RateLimit-Reset": String((START + HOUR) / SECOND),
+        }),
+      });
+    }) as typeof fetch,
+  );
+  for (let call = 0; call < 3480; call++) {
+    now += 500;
+    await send(`${BASE}/projects/7/merge_requests/${call}`);
+  }
+  for (let call = 0; call < 3000; call++) {
+    now += 500;
+    await send(`${BASE}/projects/7/repository/files/README.md/raw?ref=main`);
+  }
+  const share = calls.share(() => "gitlab.example.com");
+  expect(share.left("GET", "/projects/7/merge_requests/1")).toBe(7200 - 3480);
+  expect(share.left("GET", "/projects/7/repository/files/README.md/raw")).toBe(3600 - 3000);
+  share.admit({
+    caller: "task-1",
+    method: "GET",
+    path: "/projects/7/merge_requests/1",
+    place: "GitLab",
+  })();
 });
