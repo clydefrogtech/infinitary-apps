@@ -285,13 +285,15 @@ it("counts each call only on the limits that count it, where a server's limits c
  *
  * Every case: a minute's limit of 10, then every order of six events - a
  * round of 1 read, a round of 9, a round of 9 whose last 4 reads fall in the
- * next minute, a task's call and a minute passing - run on the real class
+ * next minute, a round of 1 begun just before the minute ends whose read falls
+ * in the next, a task's call and a minute passing - run on the real class
  * through its own fetch.
  */
 const ROUND_EVENTS = [
   "round of 1",
   "round of 9",
   "round of 9 across a minute",
+  "round of 1 in the next minute",
   "a task's call",
   "a minute",
 ] as const;
@@ -322,8 +324,9 @@ async function runRounds(order: RoundEvent[]): Promise<string | undefined> {
     if (event === "a minute") now += MINUTE;
     else if (event === "a task's call") await send(PATH);
     else {
-      const reads = event === "round of 1" ? 1 : 9;
+      const reads = event === "round of 1" || event === "round of 1 in the next minute" ? 1 : 9;
       calls.roundStarted("gitlab.com");
+      if (event === "round of 1 in the next minute") now += MINUTE;
       for (let read = 0; read < reads; read++) {
         if (event === "round of 9 across a minute" && read === 5) now += MINUTE;
         await forRound(() => send(PATH));
@@ -353,5 +356,5 @@ it("weighs the dearer of the two newest rounds on GitLab's minute, in every orde
     runs += 1;
   }
   expect(broken).toBeUndefined();
-  expect(runs).toBe(15_625);
+  expect(runs).toBe(46_656);
 });

@@ -1240,14 +1240,15 @@ A task has no fixed number of calls: how many it may make follows how many the s
   so the hour is named only once under about 100 of it are left.
   The app keeps every GitLab limit it has heard named on a sign-in, with its limit and period (`Known`).
   Two limits that answers named for the same kind of call (`shapeOf`) both count it, and so does any limit linked to them that way (`familyOf`):
-  a call counts on the limits linked to the one its kind was last named on, and a kind no answer has named yet counts on all of them.
+  a call counts on the limits linked to the one its kind was last named on, and a kind no answer has named yet goes, and its answer places it, as on every host.
   Each answer counts on those limits:
   the named one at the host's count,
   a longer one by as much as the named one rose, since the host's count holds every computer's calls on the sign-in,
   and a shorter one by the answer alone.
   The named one has the fewest calls left, so another limit that counts the call has at least as many:
   the app lowers its count of one that would have fewer,
-  and forgets one whose whole limit is fewer than that, as after a change of plan or the end of one of GitLab's brownout windows, which turn a coming limit on for a while.
+  and forgets one whose whole limit is fewer than that, as after a change of plan or the end of one of GitLab's brownout windows, which turn a coming limit on for a while,
+  with the limits answers linked to it, which were learned beside it; each is learned again once an answer names it.
   A task's call asks every open window its kind counts on, so on GitLab.com it waits once either the minute or the hour is past nine tenths,
   and a known limit whose next window no answer has opened yet counts as empty.
   An answer at or past its limit names no calls left, so observed and remaining are only the count: the limit heard before stands.
@@ -1263,16 +1264,13 @@ A task has no fixed number of calls: how many it may make follows how many the s
   so the app takes neither for granted.
   Calls another computer makes after the app's last answer in a minute are counted on the hour only once the hour is named again,
   and the app learns the hour's limit only once an answer names it, near the end of the first hour after it starts.
-  A GitLab server whose limits count different calls, such as its files limit, which keeps file reads out of the general API limit, keeps them apart, since no kind of call is named on both;
-  until an answer names a kind, its first call asks every limit.
+  A GitLab server whose limits count different calls, such as its files limit, which keeps file reads out of the general API limit, keeps them apart, since no kind of call is named on both,
+  so a kind of call goes while the files limit is past nine tenths until an answer places it on that limit.
   After a move to another plan, such as from Free to Premium,
   the first answer naming the new minute forgets the old minute, whose whole is fewer than the new one leaves,
-  and with its links the old hour stops counting the kinds of call last named on the old minute.
-  A move while the answers name the old hour, in its last hundred calls, links that hour to the new minute instead,
-  and nothing the new plan's answers show tells it from a limit a brownout window turned off,
-  so the app keeps it until it restarts, held at its whole less what the new minute leaves:
-  tasks are held once more than about 750 of Premium's 1,250 calls a minute go,
-  and the watches weigh a nearly full hour, which in the simulation (`hostCalls.gitlab.test.ts`) slowed them to 24 rounds an hour, where their fastest pace runs 120.
+  and the old hour with it, whether the answers last named the old minute or the old hour, in its last hundred calls.
+  An app that never heard the old minute named, as one started with the hour nearly spent, keeps the old hour,
+  held at its whole less what the new minute leaves, until it restarts.
   Bitbucket names the hour's limit and whether under a fifth is left (`X-RateLimit-NearLimit`),
   and neither a count nor a reset:
   the app counts the answers it hears,

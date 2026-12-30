@@ -33,7 +33,8 @@ import { isReplayed } from "./providers/github/conditionalGets";
  *
  * GitLab names in each answer only the limit with the fewest calls left, on
  * GitLab.com a minute's or an hour's, both counting the same calls: each limit
- * it names is kept for the run (`Known`), and a call counts on all of them.
+ * it names is kept (`Known`), and a call counts on every limit named for its
+ * kind of call and those linked to them (`countingOn`).
  *
  * It forgets everything when the app quits; the first answer says how much
  * of the window the whole account has used, other apps included.
@@ -220,6 +221,8 @@ type Window = {
   rounds: number;
   /** `rounds` when the newest round began, and what the round before it cost. */
   round: { from: number; before: number };
+  /** A round began while this window was open, so its end keeps `round` even if that round read nothing in it yet. */
+  roundBegan: boolean;
   /** The count over time, oldest first, from the last reading before `RATE_MS` ago. */
   readings: Reading[];
   /** Calls let go and not answered yet, which no count holds. */
@@ -479,7 +482,7 @@ export class HostCalls {
         const counting = calls && countingOn(calls, shapeOf(method, path));
         // A known limit whose next window no answer opened yet has all of it left.
         for (const [resource, { limit }] of calls?.known ?? [])
-          if (!open.has(resource) && (!counting || counting.has(resource))) lefts.push(limit);
+          if (!open.has(resource) && counting?.has(resource)) lefts.push(limit);
         return lefts.length === 0 ? undefined : Math.max(0, Math.min(...lefts));
       },
     };
@@ -489,8 +492,10 @@ export class HostCalls {
   roundStarted(signIn: string): void {
     const calls = this.current(signIn, this.now());
     calls.begun += 1;
-    for (const window of calls.windows.values())
+    for (const window of calls.windows.values()) {
       window.round = { from: window.rounds, before: window.rounds - window.round.from };
+      window.roundBegan = true;
+    }
   }
 
   /** The limits the newest rounds spent something of; none where the host names no limit. */
@@ -594,17 +599,22 @@ export class HostCalls {
     // limit, whose window holds this one's, rises by as much; a shorter one by this answer alone.
     // The answer names the limit with the fewest calls left, so every other limit counting this
     // call has at least as many left: one reckoned with fewer is lowered to that, and one whose
-    // whole limit is fewer counts these calls no more, as after a change of plan.
+    // whole limit is fewer counts these calls no more, as after a change of plan. The limits the
+    // answers linked to that one were learned beside it, as a plan's hour beside its minute, so
+    // they are as much in doubt: they go too, and are learned again once an answer names them.
     const rose = window.used - before;
     const fewest = Math.max(0, window.limit - window.used);
+    for (const resource of familyOf(calls, said.resource)) {
+      const other = calls.known.get(resource);
+      if (resource === said.resource || !other || other.limit >= fewest) continue;
+      const beside = [...(calls.links.get(resource) ?? [])];
+      forget(calls, resource);
+      for (const linked of beside) if (linked !== said.resource) forget(calls, linked);
+    }
     const counts = [window];
     for (const resource of familyOf(calls, said.resource)) {
       const other = calls.known.get(resource);
       if (resource === said.resource || !other) continue;
-      if (other.limit < fewest) {
-        forget(calls, resource);
-        continue;
-      }
       const into =
         calls.windows.get(resource) ??
         this.opened(calls, resource, {
@@ -642,6 +652,7 @@ export class HostCalls {
       used: 0,
       rounds: 0,
       round,
+      roundBegan: false,
       readings: [],
       going: 0,
       callers: new Map(),
@@ -700,9 +711,9 @@ export class HostCalls {
     const calls = this.current(signIn, this.now());
     if (calls.together) {
       const counting = countingOn(calls, shape);
-      return [...calls.windows.values()].filter(
-        (window) => !counting || counting.has(window.resource),
-      );
+      return counting
+        ? [...calls.windows.values()].filter((window) => counting.has(window.resource))
+        : [];
     }
     const window = calls.windows.get(calls.shapes.get(shape) ?? "");
     return window ? [window] : [];
@@ -728,9 +739,12 @@ export class HostCalls {
       calls.windows.delete(key);
       const known = calls.known.get(window.resource);
       // The two newest rounds' costs, never a higher one kept from earlier: a window in which no
-      // round spent anything leaves them as they were.
+      // round began or spent anything leaves them as they were. One that a round began in keeps
+      // the round before it even when that round read nothing here yet, as one begun just before
+      // the minute's end whose reads all fall in the next.
       const newest = window.rounds - window.round.from;
-      if (known && newest > 0) Object.assign(known, { cost: newest, before: window.round.before });
+      if (known && (newest > 0 || window.roundBegan))
+        Object.assign(known, { cost: newest, before: window.round.before });
       if (known) known.begunAt = calls.begun;
       if (window.hourly) this.logHour(signIn, window.resource, window.resetAt, window);
       else {
@@ -803,7 +817,7 @@ function familyOf(calls: SignInCalls, resource: string): Set<string> {
   return family;
 }
 
-/** The limits a call of this shape counts on; undefined, so every one, before any answer named one for it. */
+/** The limits a call of this shape counts on; undefined before any answer named one for it, so the call goes and its answer places it. */
 function countingOn(calls: SignInCalls, shape: string): Set<string> | undefined {
   const named = calls.shapes.get(shape);
   return named === undefined ? undefined : familyOf(calls, named);

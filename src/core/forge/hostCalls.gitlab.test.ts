@@ -137,29 +137,30 @@ function computer(host: ReturnType<typeof gitlabCom>, now: () => number) {
   );
   const share = calls.share(() => SIGN_IN);
   let rounds = 0;
-  let held = 0;
+  const held = new Map<string, number>();
   return {
     rounds: () => rounds,
-    held: () => held,
+    /** How many times a task was held, by the task. */
+    held: (caller = "task-1") => held.get(caller) ?? 0,
     async look() {
       if (!gate.joinsRound(SIGN_IN, now())) return;
       rounds += 1;
       for (let read = 0; read < ROUND_COST; read++)
         await forRound(() => send(`${BASE}/projects/7/pipelines?ref=main`));
     },
-    async task(callsASecond = TASK_CALLS_A_SECOND) {
+    async task(callsASecond = TASK_CALLS_A_SECOND, caller = "task-1") {
       for (let call = 0; call < callsASecond; call++) {
         let ended: () => void;
         try {
           ended = share.admit({
-            caller: "task-1",
+            caller,
             method: "GET",
             path: "/projects/7/merge_requests/1",
             place: "GitLab",
           });
         } catch (caught) {
           if (caught instanceof CallsHeld) {
-            held += 1;
+            held.set(caller, (held.get(caller) ?? 0) + 1);
             return;
           }
           throw caught;
@@ -315,10 +316,11 @@ it("stops holding tasks at the Free plan's limits once the account moves to Prem
   expect(host.refused()).toBe(0);
 }, 120_000);
 
-it("keeps the Free plan's hour until a restart when the account moves to Premium while that hour is named", async () => {
-  // When the move comes while the answers name the Free hour, its last hundred calls, nothing the
-  // Premium answers show tells that hour apart from one a brownout window turned off, so the app
-  // keeps it (docs/forge.md, "Each host").
+it("lets the Free plan's hour go with its minute when the account moves to Premium while that hour is named", async () => {
+  // A move while the answers name the Free hour, its last hundred calls, is as likely as any: running
+  // out of the hour is when an account upgrades. The first Premium answer shows the Free minute no
+  // longer counts the calls, and the Free hour was learned beside it, so it goes too, and two tasks
+  // and the watches go as they would on Premium (docs/forge.md, "Each host").
   let now = START;
   const host = gitlabCom("aligned", () => now);
   const app = computer(host, () => now);
@@ -331,25 +333,70 @@ it("keeps the Free plan's hour until a restart when the account moves to Premium
       upgradedAt = second;
     }
     const rounds = app.rounds();
-    const held = app.held();
+    const held = app.held("task-1") + app.held("task-2");
     if (second % 30 === 0) await app.look();
-    await app.task(2);
+    // One task at two calls a second and the rounds, and after the move a second task once every
+    // ten seconds, come to about 180 a minute and 10,600 an hour: under four fifths of Premium's
+    // 1,250 and 15,000.
+    await app.task(2, "task-1");
+    if (upgradedAt !== undefined && second % 10 === 0) await app.task(1, "task-2");
     const hour = Math.floor(second / 3600);
     const tally = byHour.get(hour) ?? { rounds: 0, held: 0 };
     tally.rounds += app.rounds() - rounds;
-    tally.held += app.held() - held;
+    tally.held += app.held("task-1") + app.held("task-2") - held;
     byHour.set(hour, tally);
   }
   expect(host.refused()).toBe(0);
-  expect(upgradedAt).toBeDefined();
-  // A task at two calls a second, under the 750 a minute from which the kept hour holds tasks, is
-  // never held; the watches, which go every 30 seconds when nothing weighs them, run under half as
-  // many rounds as that in each whole hour after the move, as the kept Free hour weighs them.
+  // The Free hour is named in its last hundred calls, so the move falls in the first hour. Until an
+  // answer shows the move, that hour holds the tasks and the watches to its end, as it would on Free.
+  expect(upgradedAt).toBeLessThan(3600);
+  // In every whole hour after the move no task is held and the watches go every 30 seconds.
   for (const hour of [1, 2, 3]) {
     expect(byHour.get(hour)?.held, JSON.stringify([...byHour])).toBe(0);
-    expect(byHour.get(hour)?.rounds, JSON.stringify([...byHour])).toBeLessThan(60);
+    expect(byHour.get(hour)?.rounds, JSON.stringify([...byHour])).toBe(HOUR / ROUND_FAST_MS);
   }
 }, 120_000);
+
+it("lets a kind of call no answer has named go while a server's files limit is past nine tenths", async () => {
+  // GitLab's files limit keeps file reads out of the general API limit, so a kind of call no
+  // answer has placed yet may count on either; it goes, and its answer places it, as on any host.
+  let now = START;
+  const counts = { api: 0, files: 0 };
+  const limits = { api: 7200, files: 3600 };
+  const names = {
+    api: "throttle_authenticated_api",
+    files: "throttle_authenticated_files_api",
+  } as const;
+  const calls = new HostCalls({ now: () => now, log: () => {} });
+  const send = calls.hearing("gitlab", () => "gitlab.example.com", BASE, (async (
+    input: RequestInfo | URL,
+  ) => {
+    const limit = String(input).includes("/repository/files/") ? "files" : "api";
+    counts[limit] += 1;
+    return new Response("[]", {
+      headers: new Headers({
+        "RateLimit-Name": names[limit],
+        "RateLimit-Limit": String(limits[limit] / 60),
+        "RateLimit-Observed": String(counts[limit]),
+        "RateLimit-Remaining": String(limits[limit] - counts[limit]),
+        "RateLimit-Reset": String((START + HOUR) / SECOND),
+      }),
+    });
+  }) as typeof fetch);
+  await send(`${BASE}/projects/7/merge_requests/1`);
+  // 3,300 file reads: past nine tenths of the files limit's 3,600.
+  for (let call = 0; call < 3300; call++) {
+    now += 500;
+    await send(`${BASE}/projects/7/repository/files/README.md/raw?ref=main`);
+  }
+  const share = calls.share(() => "gitlab.example.com");
+  const path = "/projects/7/pipelines";
+  expect(share.left("GET", path)).toBeUndefined();
+  share.admit({ caller: "task-1", method: "GET", path, place: "GitLab" })();
+  await send(`${BASE}${path}`);
+  expect(share.left("GET", path)).toBe(7200 - 2);
+  share.admit({ caller: "task-1", method: "GET", path, place: "GitLab" })();
+});
 
 it("holds no call for a server's limit that does not count it", async () => {
   // On a GitLab server with its files limit on, a files API call is left out of the general API
