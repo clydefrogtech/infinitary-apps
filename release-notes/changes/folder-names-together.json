@@ -5,7 +5,7 @@
       "kind": "fix",
       "area": "devices",
       "title": "A folder on another computer lists sooner",
-      "body": "Listing a folder no longer checks each name only after the last one finished. A long folder comes back instead of waiting until the command runs out of time. A closed place is still left out.",
+      "body": "Listing a folder checks its names together, so a long folder lists sooner. A closed place still shows as protected.",
       "noPicture": "No screen changes: the same names come back, only sooner.",
       "provenance": {
         "origin": "change"

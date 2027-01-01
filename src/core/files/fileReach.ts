@@ -13,6 +13,7 @@ import {
   fileOrders,
 } from "@shared/files";
 import { englishOf, said } from "@shared/i18n/said";
+import { readTogether } from "@shared/readTogether";
 import { USER_DATA_FOLDERS } from "@shared/userDataFolders";
 import type { HostChildSpawner } from "../host";
 import { readableAppPath, readableWorkPath } from "../paths";
@@ -209,20 +210,12 @@ export class FileReach {
     }
     // Its names were read by its path, so it must still be the folder checked.
     await stillChecked(path, folder, checked);
-    const places = this.options.protectedPlaces;
-    this.protectedReal ??= resolvedRoots(places);
-    const resolved = await this.protectedReal;
-    // One read of each closed place, shared by every name, as a bundle does.
-    const ids = await placeIdentities(places);
-    const looked = new Map<string, Promise<Stats | undefined>>();
+    const closed = await this.closedNow();
     const entries = await readTogether(
       names.sort((a, b) => a.name.localeCompare(b.name)),
       async (entry) => {
         const full = join(folder, entry.name);
-        if (
-          closedByName(full, places, resolved, this.caseInsensitive) ||
-          (await reachesIdentities(full, ids, places, looked))
-        ) {
+        if (await closed(full)) {
           return { name: entry.name, kind: "protected" as const };
         }
         const facts = await lstat(full).catch(() => undefined);
@@ -319,9 +312,12 @@ export class FileReach {
   /** The folders this computer holds named like `name`, as locate_project finds them, none of the app's own. */
   async find(name: string): Promise<string[]> {
     const { found } = await locateProject(name, { managed: [], home: this.options.home });
-    const folders: string[] = [];
-    for (const one of found) if (!(await this.isProtected(one.path))) folders.push(one.path);
-    return folders.slice(0, 16);
+    const closed = await this.closedNow();
+    const open = await readTogether(found, async (one) => !(await closed(one.path)));
+    return found
+      .filter((_, index) => open[index])
+      .map((one) => one.path)
+      .slice(0, 16);
   }
 
   /**
@@ -349,17 +345,9 @@ export class FileReach {
    * a folder can hold tens of thousands of files.
    */
   private async bundlesProtected(folder: string, inside: readonly string[]): Promise<boolean> {
-    const places = this.options.protectedPlaces;
-    this.protectedReal ??= resolvedRoots(places);
-    const resolved = await this.protectedReal;
-    const ids = await placeIdentities(places);
-    const looked = new Map<string, Promise<Stats | undefined>>();
-    for (const relative of inside) {
-      const full = join(folder, relative);
-      if (closedByName(full, places, resolved, this.caseInsensitive)) return true;
-      if (await reachesIdentities(full, ids, places, looked)) return true;
-    }
-    return false;
+    const closed = await this.closedNow();
+    const hits = await readTogether(inside, (relative) => closed(join(folder, relative)));
+    return hits.some(Boolean);
   }
 
   private setAside(order: SetAsideOrder): Promise<SetAsideAnswer> {
@@ -435,11 +423,7 @@ export class FileReach {
   async closedAmong(
     paths: readonly { path: string; as?: string }[],
   ): Promise<(FileRefusal | undefined)[]> {
-    const places = this.options.protectedPlaces;
-    this.protectedReal ??= resolvedRoots(places);
-    const resolved = await this.protectedReal;
-    const ids = await placeIdentities(places);
-    const looked = new Map<string, Promise<Stats | undefined>>();
+    const closed = await this.closedNow();
     const privatePlaces = this.options.privatePlaces ?? [];
     this.privateReal ??= this.keysOf(privatePlaces);
     const keys = await this.privateReal;
@@ -448,13 +432,7 @@ export class FileReach {
     return readTogether(paths, async ({ path, as = path }) => {
       const named = normalize(this.named(path));
       const real = await realpath(named).catch(() => named);
-      if (
-        closedByName(named, places, resolved, this.caseInsensitive) ||
-        (await reachesIdentities(named, ids, places, looked)) ||
-        closedByName(real, places, resolved, this.caseInsensitive) ||
-        (await reachesIdentities(real, ids, places, looked))
-      )
-        return protectedRefusal(as);
+      if ((await closed(named)) || (await closed(real))) return protectedRefusal(as);
       if (
         this.within(named, keys) ||
         this.within(real, keys) ||
@@ -491,10 +469,18 @@ export class FileReach {
     return { real, checked };
   }
 
-  private async isProtected(path: string): Promise<boolean> {
+  /** The app's closed places, roots and identities read once, for every path that calls it. */
+  private async closedNow(): Promise<(path: string) => Promise<boolean>> {
     const places = this.options.protectedPlaces;
     this.protectedReal ??= resolvedRoots(places);
-    return closed(path, places, await this.protectedReal, this.caseInsensitive);
+    const resolved = await this.protectedReal;
+    const ids = await placeIdentities(places);
+    const looked = new Map<string, Promise<Stats | undefined>>();
+    return (path) => closedAgainst(path, places, resolved, this.caseInsensitive, ids, looked);
+  }
+
+  private async isProtected(path: string): Promise<boolean> {
+    return (await this.closedNow())(path);
   }
 
   private within(path: string, places: readonly string[]): boolean {
@@ -597,7 +583,28 @@ async function closed(
   resolved: ProtectedPlaces,
   insensitive: boolean,
 ): Promise<boolean> {
-  return closedByName(path, places, resolved, insensitive) || reachesPlace(path, places);
+  return closedAgainst(
+    path,
+    places,
+    resolved,
+    insensitive,
+    await placeIdentities(places),
+    new Map(),
+  );
+}
+
+/** `closed`'s rule against identities read once and paths looked at once in `looked`. */
+function closedAgainst(
+  path: string,
+  places: ProtectedPlaces,
+  resolved: ProtectedPlaces,
+  insensitive: boolean,
+  ids: ReadonlyMap<string, Place[]>,
+  looked: Map<string, Promise<Stats | undefined>>,
+): Promise<boolean> {
+  return closedByName(path, places, resolved, insensitive)
+    ? Promise.resolve(true)
+    : reachesIdentities(path, ids, places, looked);
 }
 
 /** `closed`'s rules a path's own name and folders settle, with no look at the disk. */
@@ -646,10 +653,6 @@ function privateRefusal(path: string): FileRefusal {
  * its path alone could be reached by another. Each place is looked at as
  * it is now, so one made since is found too.
  */
-async function reachesPlace(path: string, places: ProtectedPlaces): Promise<boolean> {
-  return reachesIdentities(path, await placeIdentities(places), places, new Map());
-}
-
 /** Each place there now, by its device and inode. */
 async function placeIdentities(places: ProtectedPlaces): Promise<Map<string, Place[]>> {
   const ids = new Map<string, Place[]>();
@@ -664,7 +667,7 @@ async function placeIdentities(places: ProtectedPlaces): Promise<Map<string, Pla
   return ids;
 }
 
-/** `reachesPlace` against identities read once; each path is looked at once in `looked`. */
+/** Closed by device and inode, against identities read once; each path is looked at once in `looked`. */
 async function reachesIdentities(
   path: string,
   ids: ReadonlyMap<string, Place[]>,
@@ -707,30 +710,6 @@ async function linkedRootFile(file: Stats, places: ProtectedPlaces): Promise<boo
 
 function identityOf(facts: Stats): string {
   return `${facts.dev}:${facts.ino}`;
-}
-
-/** How many folder names are checked at once. One after another waits a turn per name. */
-const NAMES_READ_AT_ONCE = 16;
-
-/** Runs `read` on each item, at most `NAMES_READ_AT_ONCE` at a time, in the given order. */
-async function readTogether<T, R>(
-  items: readonly T[],
-  read: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const readAt = new Array<R>(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(NAMES_READ_AT_ONCE, items.length) }, async () => {
-      for (;;) {
-        const index = next;
-        next += 1;
-        const item = items[index];
-        if (item === undefined) return;
-        readAt[index] = await read(item);
-      }
-    }),
-  );
-  return readAt;
 }
 
 function isWithin(path: string, place: string): boolean {

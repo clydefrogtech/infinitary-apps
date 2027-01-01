@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { FILE_PIECE_BYTES } from "@shared/files";
 import Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
+import { busyTurnsDuring } from "../../../tests/helpers/busyTurns";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { FileReach, privateFolders, protectedPlaces } from "./fileReach";
 
@@ -119,9 +120,25 @@ describe("one computer's files", () => {
         expect(listing.entries.every((entry) => entry.kind === "file")).toBe(true);
       }),
     );
-    // One name after another took 704 turns for 48 names. Together stays under two a name.
+    // Checking one name at a time takes more than two turns a name.
     expect(turns).toBeLessThan(count * 2);
   });
+
+  it("bundles a folder's names together while the main process is busy", async () => {
+    const { home, reach } = computer();
+    const count = 48;
+    const folder = join(home, "Projects", "notes");
+    mkdirSync(folder, { recursive: true });
+    for (let index = 0; index < count; index += 1)
+      writeFileSync(join(folder, `note-${String(index).padStart(2, "0")}.txt`), "note");
+    const turns = await busyTurnsDuring(() =>
+      reach.bundle(folder).then((made) => {
+        expect(made.copy).toBeDefined();
+      }),
+    );
+    // Checking one name at a time takes more than eight turns a name.
+    expect(turns).toBeLessThan(count * 8);
+  }, 60_000);
 
   it("sets a file aside whole, reads it in pieces that match its sha256, and lets it go", async () => {
     const { home, reach } = computer();
@@ -384,30 +401,3 @@ describe("one computer's files", () => {
     }
   });
 });
-
-/** Counts turns of a process that stays busy a few milliseconds each turn. */
-function busyTurnsDuring(run: () => Promise<void>): Promise<number> {
-  let turns = 0;
-  let counting = false;
-  let stop = false;
-  const spin = () => {
-    if (stop) return;
-    if (counting) turns += 1;
-    const until = performance.now() + 4;
-    while (performance.now() < until) {
-      // Occupies this turn, as the app's main process does between name checks.
-    }
-    setImmediate(spin);
-  };
-  setImmediate(spin);
-  return new Promise<void>((resolve) => setImmediate(resolve)).then(async () => {
-    counting = true;
-    try {
-      await run();
-    } finally {
-      stop = true;
-      counting = false;
-    }
-    return turns;
-  });
-}

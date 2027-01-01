@@ -15,6 +15,7 @@ import type { FileOrderChannel } from "@shared/files";
 import { englishOf } from "@shared/i18n/said";
 import Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
+import { busyTurnsDuring } from "../../../tests/helpers/busyTurns";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { DeviceOutOfReachError } from "../connection/connection";
 import { placeLocalityChallenge } from "../devices/locality";
@@ -509,8 +510,7 @@ describe("the files command at the home", () => {
         ]),
       ).toEqual([...manyNames].sort((a, b) => a.localeCompare(b)).map((name) => [name, "file"]));
     });
-    // One name after another did not finish in this test's old 5-second limit.
-    // Together stays under eight turns a name, which that loop still misses.
+    // Checking one name at a time takes more than eight turns a name.
     expect(turns).toBeLessThan(count * 8);
   }, 20_000);
 
@@ -743,30 +743,3 @@ describe("the files command at the home", () => {
     expect(splitTarget(":/x")).toBeUndefined();
   });
 });
-
-/** Counts turns of a process that stays busy a few milliseconds each turn. */
-function busyTurnsDuring(run: () => Promise<void>): Promise<number> {
-  let turns = 0;
-  let counting = false;
-  let stop = false;
-  const spin = () => {
-    if (stop) return;
-    if (counting) turns += 1;
-    const until = performance.now() + 4;
-    while (performance.now() < until) {
-      // Occupies this turn, as the app's main process does between name checks.
-    }
-    setImmediate(spin);
-  };
-  setImmediate(spin);
-  return new Promise<void>((resolve) => setImmediate(resolve)).then(async () => {
-    counting = true;
-    try {
-      await run();
-    } finally {
-      stop = true;
-      counting = false;
-    }
-    return turns;
-  });
-}

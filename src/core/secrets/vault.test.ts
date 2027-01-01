@@ -1,6 +1,7 @@
 import { copyFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { busyTurnsDuring } from "../../../tests/helpers/busyTurns";
 import { disposableCustody } from "../../../tests/helpers/disposableCustody";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { RootKeys } from "./custody";
@@ -260,34 +261,4 @@ function damageRecord(dir: string, ref: string): void {
     });
   if (!file) throw new Error(`No sealed record for ${ref}.`);
   writeFileSync(file, "damaged");
-}
-
-/**
- * Counts turns of a process that stays busy a few milliseconds each turn, the
- * shape that makes one-by-one record reads miss a work-route answer.
- */
-function busyTurnsDuring(run: () => Promise<void>): Promise<number> {
-  let turns = 0;
-  let counting = false;
-  let stop = false;
-  const spin = () => {
-    if (stop) return;
-    if (counting) turns += 1;
-    const until = performance.now() + 4;
-    while (performance.now() < until) {
-      // Occupies this turn, as the app's main process does between file reads.
-    }
-    setImmediate(spin);
-  };
-  setImmediate(spin);
-  return new Promise<void>((resolve) => setImmediate(resolve)).then(async () => {
-    counting = true;
-    try {
-      await run();
-    } finally {
-      stop = true;
-      counting = false;
-    }
-    return turns;
-  });
 }
