@@ -280,3 +280,4 @@ async function recordFiles(dir: string): Promise<string[]> {
     return [];
   }
 }
+

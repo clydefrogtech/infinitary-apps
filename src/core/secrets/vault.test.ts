@@ -6,6 +6,9 @@ import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { RootKeys } from "./custody";
 import { SecretVault } from "./vault";
 
+/** References a bounded mix can name. Sorted by the catalog's own comparison. */
+const MIX_REFS = ["alpha", "bravo", "charlie", "delta", "echo"] as const;
+
 // Intent: INF-1105 - native custody holds only the root key, values are sealed,
 // and there is no plaintext or unprotected fallback (docs/secrets.md, "Native custody").
 const TOKEN = "ghp_invented0StagingDeploy7Q2xV9mK4tR8wL1nB6cZ3";
@@ -168,4 +171,103 @@ describe("sealed vault", () => {
     expect(await other.list()).toEqual([]);
     expect(await other.open("staging-deploy")).toBeUndefined();
   });
+
+  it("lists every intact record and no damaged one, in reference order, for every mix of five", async () => {
+    const dir = scratchDir("secrets-vault-");
+    const { keys } = await openKeys();
+    const vault = new SecretVault(dir, keys, () => 1_000);
+    // Bound: each of five references is intact or damaged. 2^5 = 32, every case.
+    for (let mask = 0; mask < 2 ** MIX_REFS.length; mask += 1) {
+      const damaged = new Set(MIX_REFS.filter((_, index) => (mask & (1 << index)) !== 0));
+      for (const ref of MIX_REFS) {
+        await vault.remove(ref);
+        await vault.put(ref, ref, Buffer.from(`value-${ref}`));
+        if (damaged.has(ref)) damageRecord(dir, ref);
+      }
+      const intact = MIX_REFS.filter((ref) => !damaged.has(ref));
+      expect(await vault.list()).toEqual(
+        intact.map((ref) => ({
+          ref,
+          label: ref,
+          version: 1,
+          revision: expect.any(String),
+          discoverable: false,
+          updatedAt: 1_000,
+        })),
+      );
+    }
+  });
+
+  it("reads a full catalog together while the main process is busy", async () => {
+    const dir = scratchDir("secrets-vault-");
+    const { keys } = await openKeys();
+    const vault = new SecretVault(dir, keys);
+    const count = 48;
+    const refs = Array.from(
+      { length: count },
+      (_, index) => `secret-${String(index).padStart(2, "0")}`,
+    );
+    for (const ref of refs) await vault.put(ref, ref, Buffer.from(TOKEN));
+    damageRecord(dir, "secret-07");
+    const turns = await busyTurnsDuring(() =>
+      vault.list().then((listed) => {
+        expect(listed.map((entry) => entry.ref)).toEqual(
+          refs.filter((ref) => ref !== "secret-07").sort((a, b) => a.localeCompare(b)),
+        );
+      }),
+    );
+    // One file after another takes a turn of this busy process per file.
+    expect(turns).toBeLessThan(16);
+    // Recovery still refuses a damaged record instead of listing a partial catalog.
+    expect(await vault.recoveryEntries()).toBeUndefined();
+  });
 });
+
+/** Overwrites one sealed record so its check fails and a list must leave it out. */
+function damageRecord(dir: string, ref: string): void {
+  const folder = join(dir, "values");
+  const file = readdirSync(folder)
+    .map((name) => join(folder, name))
+    .find((path) => {
+      try {
+        return (
+          (JSON.parse(readFileSync(path, "utf8")) as { entry?: { ref?: string } }).entry?.ref ===
+          ref
+        );
+      } catch {
+        return false;
+      }
+    });
+  if (!file) throw new Error(`No sealed record for ${ref}.`);
+  writeFileSync(file, "damaged");
+}
+
+/**
+ * Counts turns of a process that stays busy a few milliseconds each turn, the
+ * shape that makes one-by-one record reads miss a work-route answer.
+ */
+function busyTurnsDuring(run: () => Promise<void>): Promise<number> {
+  let turns = 0;
+  let counting = false;
+  let stop = false;
+  const spin = () => {
+    if (stop) return;
+    if (counting) turns += 1;
+    const until = performance.now() + 4;
+    while (performance.now() < until) {
+      // Occupies this turn, as the app's main process does between file reads.
+    }
+    setImmediate(spin);
+  };
+  setImmediate(spin);
+  return new Promise<void>((resolve) => setImmediate(resolve)).then(async () => {
+    counting = true;
+    try {
+      await run();
+    } finally {
+      stop = true;
+      counting = false;
+    }
+    return turns;
+  });
+}
