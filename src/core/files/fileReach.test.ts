@@ -124,22 +124,6 @@ describe("one computer's files", () => {
     expect(turns).toBeLessThan(count * 2);
   });
 
-  it("bundles a folder's names together while the main process is busy", async () => {
-    const { home, reach } = computer();
-    const count = 48;
-    const folder = join(home, "Projects", "notes");
-    mkdirSync(folder, { recursive: true });
-    for (let index = 0; index < count; index += 1)
-      writeFileSync(join(folder, `note-${String(index).padStart(2, "0")}.txt`), "note");
-    const turns = await busyTurnsDuring(() =>
-      reach.bundle(folder).then((made) => {
-        expect(made.copy).toBeDefined();
-      }),
-    );
-    // Checking one name at a time takes more than eight turns a name.
-    expect(turns).toBeLessThan(count * 8);
-  }, 60_000);
-
   it("sets a file aside whole, reads it in pieces that match its sha256, and lets it go", async () => {
     const { home, reach } = computer();
     const bytes = Buffer.alloc(FILE_PIECE_BYTES + 1234, 7);

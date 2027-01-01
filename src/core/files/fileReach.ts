@@ -645,14 +645,6 @@ function privateRefusal(path: string): FileRefusal {
   );
 }
 
-/**
- * Check closed roots by device and inode, applying each matching root's
- * read exceptions and checking hard links to loose files in those roots.
- * A folder has more than one path - macOS reaches every one on
- * its data volume under /System/Volumes/Data too - so a place matched by
- * its path alone could be reached by another. Each place is looked at as
- * it is now, so one made since is found too.
- */
 /** Each place there now, by its device and inode. */
 async function placeIdentities(places: ProtectedPlaces): Promise<Map<string, Place[]>> {
   const ids = new Map<string, Place[]>();
@@ -667,7 +659,15 @@ async function placeIdentities(places: ProtectedPlaces): Promise<Map<string, Pla
   return ids;
 }
 
-/** Closed by device and inode, against identities read once; each path is looked at once in `looked`. */
+/**
+ * Check closed roots by device and inode, applying each matching root's
+ * read exceptions and checking hard links to loose files in those roots.
+ * A folder has more than one path - macOS reaches every one on
+ * its data volume under /System/Volumes/Data too - so a place matched by
+ * its path alone could be reached by another. The places are looked at as
+ * they are when a check begins, and that one look serves a whole listing.
+ * Each path is looked at once in `looked`.
+ */
 async function reachesIdentities(
   path: string,
   ids: ReadonlyMap<string, Place[]>,
