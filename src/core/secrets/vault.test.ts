@@ -217,9 +217,29 @@ describe("sealed vault", () => {
       }),
     );
     // One file after another takes a turn of this busy process per file.
-    expect(turns).toBeLessThan(16);
+    expect(turns).toBeLessThan(count);
     // Recovery still refuses a damaged record instead of listing a partial catalog.
     expect(await vault.recoveryEntries()).toBeUndefined();
+  });
+
+  it("reads recovery together while the main process is busy", async () => {
+    const dir = scratchDir("secrets-vault-");
+    const { keys } = await openKeys();
+    const vault = new SecretVault(dir, keys);
+    const count = 48;
+    const refs = Array.from(
+      { length: count },
+      (_, index) => `secret-${String(index).padStart(2, "0")}`,
+    );
+    for (const ref of refs) await vault.put(ref, ref, Buffer.from(TOKEN));
+    const turns = await busyTurnsDuring(() =>
+      vault.recoveryEntries().then((entries) => {
+        expect(entries?.map((entry) => entry.ref)).toEqual(
+          [...refs].sort((a, b) => a.localeCompare(b)),
+        );
+      }),
+    );
+    expect(turns).toBeLessThan(count);
   });
 });
 

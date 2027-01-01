@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "folder-names-together",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A folder on another computer lists sooner",
+      "body": "Listing a folder no longer checks each name only after the last one finished. A long folder comes back instead of waiting until the command runs out of time. A closed place is still left out.",
+      "noPicture": "No screen changes: the same names come back, only sooner.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

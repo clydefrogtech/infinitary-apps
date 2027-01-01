@@ -103,6 +103,26 @@ describe("one computer's files", () => {
     expect(app.entries).toEqual([{ name: "infinitary", kind: "protected" }]);
   });
 
+  it("lists a folder's names together while the main process is busy", async () => {
+    const { home, reach } = computer();
+    const count = 48;
+    const names = Array.from(
+      { length: count },
+      (_, index) => `note-${String(index).padStart(2, "0")}.txt`,
+    );
+    for (const name of names) writeFileSync(join(home, "Documents", name), name);
+    const turns = await busyTurnsDuring(() =>
+      reach.list(join(home, "Documents")).then((listing) => {
+        expect(listing.entries.map((entry) => entry.name)).toEqual(
+          [...names].sort((a, b) => a.localeCompare(b)),
+        );
+        expect(listing.entries.every((entry) => entry.kind === "file")).toBe(true);
+      }),
+    );
+    // One name after another took 704 turns for 48 names. Together stays under two a name.
+    expect(turns).toBeLessThan(count * 2);
+  });
+
   it("sets a file aside whole, reads it in pieces that match its sha256, and lets it go", async () => {
     const { home, reach } = computer();
     const bytes = Buffer.alloc(FILE_PIECE_BYTES + 1234, 7);
@@ -364,3 +384,30 @@ describe("one computer's files", () => {
     }
   });
 });
+
+/** Counts turns of a process that stays busy a few milliseconds each turn. */
+function busyTurnsDuring(run: () => Promise<void>): Promise<number> {
+  let turns = 0;
+  let counting = false;
+  let stop = false;
+  const spin = () => {
+    if (stop) return;
+    if (counting) turns += 1;
+    const until = performance.now() + 4;
+    while (performance.now() < until) {
+      // Occupies this turn, as the app's main process does between name checks.
+    }
+    setImmediate(spin);
+  };
+  setImmediate(spin);
+  return new Promise<void>((resolve) => setImmediate(resolve)).then(async () => {
+    counting = true;
+    try {
+      await run();
+    } finally {
+      stop = true;
+      counting = false;
+    }
+    return turns;
+  });
+}

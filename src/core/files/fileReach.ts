@@ -209,28 +209,38 @@ export class FileReach {
     }
     // Its names were read by its path, so it must still be the folder checked.
     await stillChecked(path, folder, checked);
-    const entries: FileListing["entries"] = [];
-    for (const entry of names.sort((a, b) => a.name.localeCompare(b.name))) {
-      const full = join(folder, entry.name);
-      if (await this.isProtected(full)) {
-        entries.push({ name: entry.name, kind: "protected" });
-        continue;
-      }
-      const facts = await lstat(full).catch(() => undefined);
-      const kind = entry.isSymbolicLink()
-        ? "link"
-        : entry.isDirectory()
-          ? "folder"
-          : entry.isFile()
-            ? "file"
-            : "other";
-      entries.push({
-        name: entry.name,
-        kind,
-        ...(kind === "file" && facts ? { size: facts.size } : {}),
-        ...(facts ? { modified: Math.round(facts.mtimeMs) } : {}),
-      });
-    }
+    const places = this.options.protectedPlaces;
+    this.protectedReal ??= resolvedRoots(places);
+    const resolved = await this.protectedReal;
+    // One read of each closed place, shared by every name, as a bundle does.
+    const ids = await placeIdentities(places);
+    const looked = new Map<string, Promise<Stats | undefined>>();
+    const entries = await readTogether(
+      names.sort((a, b) => a.name.localeCompare(b.name)),
+      async (entry) => {
+        const full = join(folder, entry.name);
+        if (
+          closedByName(full, places, resolved, this.caseInsensitive) ||
+          (await reachesIdentities(full, ids, places, looked))
+        ) {
+          return { name: entry.name, kind: "protected" as const };
+        }
+        const facts = await lstat(full).catch(() => undefined);
+        const kind = entry.isSymbolicLink()
+          ? "link"
+          : entry.isDirectory()
+            ? "folder"
+            : entry.isFile()
+              ? "file"
+              : "other";
+        return {
+          name: entry.name,
+          kind,
+          ...(kind === "file" && facts ? { size: facts.size } : {}),
+          ...(facts ? { modified: Math.round(facts.mtimeMs) } : {}),
+        };
+      },
+    );
     return { folder, entries };
   }
 
@@ -414,16 +424,45 @@ export class FileReach {
    * resolved it, links followed (`as` is the path the crewmate named).
    */
   async closedToAnotherUser(path: string, as = path): Promise<FileRefusal | undefined> {
-    const named = normalize(this.named(path));
-    const real = await realpath(named).catch(() => named);
-    if ((await this.isProtected(named)) || (await this.isProtected(real)))
-      return protectedRefusal(as);
-    const places = this.options.privatePlaces ?? [];
-    this.privateReal ??= this.keysOf(places);
+    const [one] = await this.closedAmong([{ path, as }]);
+    return one;
+  }
+
+  /**
+   * The same refusal as `closedToAnotherUser` for each path, in that order.
+   * Closed-place identities are read once, and the paths are checked together.
+   */
+  async closedAmong(
+    paths: readonly { path: string; as?: string }[],
+  ): Promise<(FileRefusal | undefined)[]> {
+    const places = this.options.protectedPlaces;
+    this.protectedReal ??= resolvedRoots(places);
+    const resolved = await this.protectedReal;
+    const ids = await placeIdentities(places);
+    const looked = new Map<string, Promise<Stats | undefined>>();
+    const privatePlaces = this.options.privatePlaces ?? [];
+    this.privateReal ??= this.keysOf(privatePlaces);
     const keys = await this.privateReal;
-    if (this.within(named, keys) || this.within(real, keys) || (await reachesPlace(real, places)))
-      return privateRefusal(as);
-    return undefined;
+    const privateIds = await placeIdentities(privatePlaces);
+    const privateLooked = new Map<string, Promise<Stats | undefined>>();
+    return readTogether(paths, async ({ path, as = path }) => {
+      const named = normalize(this.named(path));
+      const real = await realpath(named).catch(() => named);
+      if (
+        closedByName(named, places, resolved, this.caseInsensitive) ||
+        (await reachesIdentities(named, ids, places, looked)) ||
+        closedByName(real, places, resolved, this.caseInsensitive) ||
+        (await reachesIdentities(real, ids, places, looked))
+      )
+        return protectedRefusal(as);
+      if (
+        this.within(named, keys) ||
+        this.within(real, keys) ||
+        (await reachesIdentities(real, privateIds, privatePlaces, privateLooked))
+      )
+        return privateRefusal(as);
+      return undefined;
+    });
   }
 
   /**
@@ -668,6 +707,30 @@ async function linkedRootFile(file: Stats, places: ProtectedPlaces): Promise<boo
 
 function identityOf(facts: Stats): string {
   return `${facts.dev}:${facts.ino}`;
+}
+
+/** How many folder names are checked at once. One after another waits a turn per name. */
+const NAMES_READ_AT_ONCE = 16;
+
+/** Runs `read` on each item, at most `NAMES_READ_AT_ONCE` at a time, in the given order. */
+async function readTogether<T, R>(
+  items: readonly T[],
+  read: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const readAt = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(NAMES_READ_AT_ONCE, items.length) }, async () => {
+      for (;;) {
+        const index = next;
+        next += 1;
+        const item = items[index];
+        if (item === undefined) return;
+        readAt[index] = await read(item);
+      }
+    }),
+  );
+  return readAt;
 }
 
 function isWithin(path: string, place: string): boolean {
