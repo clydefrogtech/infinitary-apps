@@ -1,5 +1,5 @@
 import { BATCH_GATE } from "@shared/batchGate";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type CrewColors,
   crewmateLight,
@@ -8,6 +8,7 @@ import {
   solidFor,
   TIER_SOLIDS,
 } from "./crewmate";
+import { drawWebCrewmate } from "./crewWebPaint";
 import type { CrewmateFrame } from "./orbit";
 
 const colors: CrewColors = { accent: [127, 220, 255], hot: [255, 162, 87], boost: 1 };
@@ -146,6 +147,7 @@ function recordingContext() {
     },
     createLinearGradient: () => ({ addColorStop: () => {} }),
     closePath: () => {},
+    drawImage: () => {},
     save: () => {},
     restore: () => {},
     beginPath: () => {},
@@ -388,6 +390,38 @@ describe("no radius the crewmate painter hands the canvas is negative", () => {
             for (const arc of rec.arcs)
               expect(arc.r, `arc radius (${where})`).toBeGreaterThanOrEqual(0);
           }
+  });
+
+  // The web painter (./crewWebPaint.ts) draws the same glyphs as points of
+  // light: its inspected disc and its captain ring take their radii from the
+  // frame's size and breath too, and a negative one throws the same way.
+  it("keeps the web painter's disc and captain-ring radii at zero or above", () => {
+    // The glow sprite is a real canvas in the app; a context-less stand-in paints nothing.
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => null }) });
+    try {
+      for (const [where, frame, inspected] of [
+        [
+          "inspected disc, negative size",
+          { ...settled, size: -30, web: { blend: 1, flash: 0 } },
+          true,
+        ],
+        [
+          "captain ring, breath -100",
+          { ...settled, captain: 1, captainBreath: -100, web: { blend: 1, flash: 0 } },
+          false,
+        ],
+      ] as const) {
+        const rec = recordingContext();
+        drawWebCrewmate(rec.ctx, frame, 0, 0, colors, 5_000, inspected);
+        expect(rec.arcs.length, where).toBeGreaterThan(0);
+        for (const arc of rec.arcs)
+          expect(arc.r, `arc radius (${where})`).toBeGreaterThanOrEqual(0);
+        for (const r of rec.gradients)
+          expect(r, `gradient radius (${where})`).toBeGreaterThanOrEqual(0);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
