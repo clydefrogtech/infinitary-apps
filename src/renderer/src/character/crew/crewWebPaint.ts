@@ -1,8 +1,8 @@
 import { clamp01, TAU } from "../face";
 import {
-  canvasRadius,
   CAPTAIN_LIGHT,
   type CrewColors,
+  canvasRadius,
   crewmateLight,
   drawCrewmate,
   mixRgb,
