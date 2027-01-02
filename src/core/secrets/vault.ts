@@ -1,7 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { readTogether } from "@shared/readTogether";
 import { type SecretConsumer, secretConsumerSchema, secretRefSchema } from "@shared/secrets";
 import { canonical, type RootKeys, sha256, writePrivateFile } from "./custody";
 
@@ -281,4 +280,3 @@ async function recordFiles(dir: string): Promise<string[]> {
     return [];
   }
 }
-
