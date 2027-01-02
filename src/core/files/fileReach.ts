@@ -213,7 +213,7 @@ export class FileReach {
     const closed = await this.closedNow();
     const entries = await readTogether(
       names.sort((a, b) => a.name.localeCompare(b.name)),
-      async (entry) => {
+      async (entry): Promise<FileListing["entries"][number]> => {
         const full = join(folder, entry.name);
         if (await closed(full)) {
           return { name: entry.name, kind: "protected" as const };
