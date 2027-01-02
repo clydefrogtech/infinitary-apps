@@ -1,6 +1,7 @@
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { git } from "./git";
+import { inLanes } from "./lanes";
 import { gitPath, writeOver } from "./linkFiles";
 import { moveCloneHome } from "./taskClone";
 import { taskCloneAt, taskCloneFile } from "./taskCloneFile";
@@ -43,14 +44,14 @@ export async function followFolder(
   const [clones, copies] = partition(every, (copy) => taskCloneAt(copy.cwd) !== null);
   const [spareClones, others] = partition(rest, (cwd) => taskCloneAt(cwd) !== null);
   const common = await git(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  const found = await inLanes(copies, (copy) => heldLink(common, copy.cwd, copy.branch));
-  const held = await inLanes(clones, (copy) => holdsBranch(common, copy.branch));
+  const found = await inLanes(copies, LANES, (copy) => heldLink(common, copy.cwd, copy.branch));
+  const held = await inLanes(clones, LANES, (copy) => holdsBranch(common, copy.branch));
   const missing = [
     ...copies.filter((_, at) => found[at] === null),
     ...clones.filter((_, at) => !held[at]),
   ].map((copy) => copy.cwd);
   if (missing.length > 0) return { missing };
-  const spare = await inLanes(others, (cwd) => heldLink(common, cwd));
+  const spare = await inLanes(others, LANES, (cwd) => heldLink(common, cwd));
   const links = [...found, ...spare].filter((link): link is HeldLink => !!link);
 
   const files = new LinkFiles();
@@ -65,7 +66,7 @@ export async function followFolder(
     await git(folder, ["worktree", "repair", ...moved.map((link) => link.cwd)]).catch(() => {});
     for (const link of moved) await relinkSubmodules(link, files);
     await files.restore(theirs);
-    const read = await inLanes(copies, (copy) => readsFrom(common, copy.cwd));
+    const read = await inLanes(copies, LANES, (copy) => readsFrom(common, copy.cwd));
     const unread = copies.filter((_, at) => !read[at]).map((copy) => copy.cwd);
     if (unread.length > 0) {
       await files.restore();
@@ -242,17 +243,4 @@ async function samePlace(a: string, b: string): Promise<boolean> {
 /** One spelling for a place, links and Windows' short names followed. */
 function realPlace(path: string): Promise<string> {
   return realpath(path).catch(() => resolve(path));
-}
-
-async function inLanes<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<R[]> {
-  const done: R[] = [];
-  let next = 0;
-  const lane = async () => {
-    while (next < items.length) {
-      const at = next++;
-      done[at] = await run(items[at] as T);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(LANES, items.length) }, lane));
-  return done;
 }

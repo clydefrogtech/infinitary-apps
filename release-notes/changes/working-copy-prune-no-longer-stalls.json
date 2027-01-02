@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "working-copy-prune-no-longer-stalls",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Merges and new tasks no longer wait minutes in a project with many working copies",
+      "body": "In a project with many tasks’ working copies, Infinitary’s own cleanup read the copies one after another, and every merge and every new task in that project waited until it was done. On a busy computer that could take ten minutes or more. It now reads them side by side and looks up your open tasks once, so the wait is a small part of what it was.",
+      "noPicture": "No view changes; only how long a merge or a new task waits behind the cleanup does.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

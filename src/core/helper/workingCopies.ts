@@ -305,7 +305,7 @@ export class WorkingCopies {
     );
     keepAwayCopies(
       this.worktreesDir,
-      async (dir) => (await this.branchNote(basename(dir))) !== undefined,
+      () => async (dir) => (await this.branchNote(basename(dir))) !== undefined,
     );
   }
 

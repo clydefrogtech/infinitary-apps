@@ -282,7 +282,14 @@ move or removal,
 and one a person made stays theirs.
 A copy the app itself takes away or makes anew is let go first, whatever its task's row says (`letGoOf`).
 One still standing after that failed, such as a removal a mounted disk refused, is held again (`guardIfStanding`).
-The home asks its task record which copies are an open task's, and a computer that runs work asks the notes it keeps of its tasks' branches; one that cannot be read is held.
+The home asks its task record once for each prune which copies are an open task's, and a computer that runs work asks the notes it keeps of its tasks' branches; one that cannot be read is held.
+Every merge and start in the project waits while a prune,
+a move,
+a removal or a warm copy's new registration reads each of the project's copies,
+so those reads run side by side (`COPIES_AT_ONCE`,
+`src/core/workspace/lanes.ts`):
+on a busy app each one waits for the main thread's next turn,
+and one copy after another took minutes (`awayCopies.many.test.ts`).
 A prune a person or a crewmate runs by hand is git's own and holds nothing.
 
 ## A folder a merge left behind

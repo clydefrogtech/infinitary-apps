@@ -1,6 +1,7 @@
 import { readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { git, withWorktreeFiles } from "./git";
+import { COPIES_AT_ONCE, inLanes } from "./lanes";
 import { pathExists, worktreeAdmin } from "./worktreeLink";
 
 /**
@@ -81,11 +82,11 @@ async function forgetOthers(
   inUse: (fresh: string) => boolean,
 ): Promise<void> {
   const copy = await realpath(dir);
-  for (const id of await readdir(registrations)) {
-    if (id === kept) continue;
+  await inLanes(await readdir(registrations), COPIES_AT_ONCE, async (id) => {
+    if (id === kept) return;
     const registration = join(registrations, id);
     const back = await readFile(join(registration, "gitdir"), "utf8").catch(() => null);
-    if (back === null) continue;
+    if (back === null) return;
     const folder = dirname(resolve(registration, back.trimEnd()));
     const ofCopy = (await realpath(folder).catch(() => null)) === copy;
     const cut =
@@ -96,7 +97,7 @@ async function forgetOthers(
       !inUse(join(dirname(dir), id)) &&
       (await pathExists(join(registration, "locked")));
     if (ofCopy || cut) await rm(registration, { recursive: true, force: true });
-  }
+  });
 }
 
 /**

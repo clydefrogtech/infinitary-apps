@@ -77,7 +77,7 @@ async function run(prune: "a start's" | "the cleanup's", relative: boolean): Pro
   await byHand(project, "commit", "--quiet", "--allow-empty", "-m", "first");
 
   const ofTask = new Map(cases.map((one) => [one.id, one.task]));
-  keepAwayCopies(copies, (dir) => {
+  keepAwayCopies(copies, () => (dir) => {
     const task = ofTask.get(basename(dir));
     if (task === "cannot be read") throw new Error("the record cannot be read");
     return task === "open";
